@@ -1,3 +1,4 @@
+import { correoPermitido, textoDominios } from '../config.js';
 import { all, get, run, tx } from '../db.js';
 import { now } from '../clock.js';
 import { badRequest, conflict, notFound } from '../http/errors.js';
@@ -5,7 +6,7 @@ import { hashPassword, validarPolitica, verificarPassword } from '../http/auth.j
 import { uuid, auditar, parseJson } from './comun.js';
 import { logEquipo } from './equipos.js';
 
-const COLUMNAS = 'u.id, u.email, u.nombre, u.rol, u.departamento_id, u.telefono, u.activo, u.ultimo_login, u.created_at, u.debe_cambiar_password, d.nombre AS departamento_nombre';
+const COLUMNAS = 'u.id, u.email, u.nombre, u.rol, u.departamento_id, u.telefono, u.activo, u.ultimo_login, u.created_at, u.debe_cambiar_password, u.proveedor, d.nombre AS departamento_nombre';
 
 export function listarUsuarios({ q, rol, activo, page, limit } = {}) {
   const cond = [];
@@ -39,6 +40,13 @@ export function obtenerUsuario(id) {
   return u;
 }
 
+function validarCorreo(email) {
+  if (!correoPermitido(email)) {
+    const m = `Solo se permiten correos institucionales ${textoDominios()}.`;
+    throw badRequest(m, { email: m });
+  }
+}
+
 function validarDepartamento(id) {
   if (id && !get('SELECT id FROM departamentos WHERE id = ?', id)) throw badRequest('El departamento no existe.');
 }
@@ -57,6 +65,7 @@ export function asegurarTecnico(usuarioId) {
 export function crearUsuario(actor, d, { publico = false } = {}) {
   const error = validarPolitica(d.password);
   if (error) throw badRequest(error, { password: error });
+  validarCorreo(d.email);
   validarDepartamento(d.departamento_id);
   if (get('SELECT id FROM usuarios WHERE email = ?', d.email)) throw conflict('Ya existe un usuario con ese correo.');
   return tx(() => {
@@ -76,6 +85,7 @@ export function crearUsuario(actor, d, { publico = false } = {}) {
 export function actualizarUsuario(actor, id, d) {
   return tx(() => {
     const actual = obtenerUsuario(id);
+    if (d.email.toLowerCase() !== actual.email.toLowerCase()) validarCorreo(d.email);
     validarDepartamento(d.departamento_id);
     const otro = get('SELECT id FROM usuarios WHERE email = ? AND id <> ?', d.email, id);
     if (otro) throw conflict('Ya existe otro usuario con ese correo.');

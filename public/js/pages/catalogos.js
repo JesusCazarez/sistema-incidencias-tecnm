@@ -151,7 +151,7 @@ registrar('/usuarios', {
         <div class="campo"><label for="activo">Estado</label><select id="activo" name="activo"><option value="">Todos</option><option value="1" ${query.activo === '1' ? 'selected' : ''}>Activos</option><option value="0" ${query.activo === '0' ? 'selected' : ''}>Desactivados</option></select></div>
         <button class="btn" type="submit">Filtrar</button><a class="btn btn-sec" href="#/usuarios">Limpiar</a></form>
       ${tabla([
-        { t: 'Usuario', f: (u) => html`${u.nombre}<span class="sub">${u.email}</span>` }, { t: 'Rol', f: (u) => NOMBRE_ROL[u.rol] }, { t: 'Departamento', f: (u) => u.departamento_nombre || '—' },
+        { t: 'Usuario', f: (u) => html`${u.nombre}<span class="sub">${u.email}${u.proveedor === 'microsoft' ? ' · cuenta Microsoft' : ''}</span>` }, { t: 'Rol', f: (u) => NOMBRE_ROL[u.rol] }, { t: 'Departamento', f: (u) => u.departamento_nombre || '—' },
         { t: 'Estado', f: (u) => (u.activo ? 'Activo' : html`<span class="badge b-cancelada">Desactivado</span>`) }, { t: 'Último acceso', f: (u) => (u.ultimo_login ? fechaHora(u.ultimo_login) : 'Nunca') },
         { t: '', clase: 'acc', f: (u) => html`<button class="btn btn-sec btn-s" data-accion="editar" data-id="${u.id}">Editar</button>` },
       ], r.datos, { vacioTexto: 'No hay usuarios con estos filtros.' })}
@@ -161,7 +161,7 @@ registrar('/usuarios', {
       const res = await formModal({
         titulo: u ? `Editar ${u.nombre}` : 'Nuevo usuario', ancho: 'ancho',
         campos: [
-          { nombre: 'nombre', etiqueta: 'Nombre completo', requerido: true }, { nombre: 'email', etiqueta: 'Correo', tipo: 'email', requerido: true },
+          { nombre: 'nombre', etiqueta: 'Nombre completo', requerido: true }, { nombre: 'email', etiqueta: 'Correo institucional', tipo: 'email', requerido: true, ayuda: 'Debe ser del dominio institucional (@culiacan.tecnm.mx).' },
           { nombre: 'rol', etiqueta: 'Rol', tipo: 'select', requerido: true, opciones: Object.entries(NOMBRE_ROL).map(([v, l]) => ({ v, l })) },
           { nombre: 'departamento_id', etiqueta: 'Departamento', tipo: 'select', vacio: '— Ninguno —', opciones: deptos.map((d) => ({ v: d.id, l: d.nombre })) },
           { nombre: 'telefono', etiqueta: 'Teléfono / extensión' },

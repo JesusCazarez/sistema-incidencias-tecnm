@@ -35,11 +35,11 @@ async function sesion(email, password = PASSWORD_DEMO) {
 }
 
 test('autenticación: sin sesión, credenciales malas y permisos por rol', async () => {
-  const anon = await sesion('nadie@tecnm.mx', 'x');
+  const anon = await sesion('nadie@culiacan.tecnm.mx', 'x');
   assert.equal(anon.login.status, 401);
   assert.equal((await anon.get('/api/equipos')).status, 401);
 
-  const rep = await sesion('carlos.ruiz@tecnm.mx');
+  const rep = await sesion('carlos.ruiz@culiacan.tecnm.mx');
   assert.equal(rep.login.status, 200);
   assert.equal(rep.login.data.usuario.rol, 'reportador');
   assert.equal((await rep.get('/api/usuarios')).status, 403);
@@ -48,13 +48,13 @@ test('autenticación: sin sesión, credenciales malas y permisos por rol', async
 });
 
 test('bloqueo temporal tras 5 intentos fallidos', async () => {
-  for (let i = 0; i < 5; i++) await sesion('jorge.lopez@tecnm.mx', 'mala-clave-1');
-  const r = await sesion('jorge.lopez@tecnm.mx');
+  for (let i = 0; i < 5; i++) await sesion('jorge.lopez@culiacan.tecnm.mx', 'mala-clave-1');
+  const r = await sesion('jorge.lopez@culiacan.tecnm.mx');
   assert.equal(r.login.status, 429);
 });
 
 test('equipos: serie única, fecha futura y plantilla por tipo', async () => {
-  const jefe = await sesion('jefe.taller@tecnm.mx');
+  const jefe = await sesion('jefe.taller@culiacan.tecnm.mx');
   const tipos = (await jefe.get('/api/tipos-equipo')).data;
   const marcas = (await jefe.get('/api/marcas')).data;
   const compu = tipos.find((t) => t.nombre === 'Computadora');
@@ -75,8 +75,8 @@ test('equipos: serie única, fecha futura y plantilla por tipo', async () => {
 });
 
 test('flujo completo: enviada → asignada → contacto → en proceso → terminada → liberada → calificada', async () => {
-  const solicitante = await sesion('ana.beltran@tecnm.mx');
-  const jefe = await sesion('jefe.taller@tecnm.mx');
+  const solicitante = await sesion('ana.beltran@culiacan.tecnm.mx');
+  const jefe = await sesion('jefe.taller@culiacan.tecnm.mx');
   const equipos = (await jefe.get('/api/equipos?limit=100')).data.datos;
   const servicios = (await jefe.get('/api/servicios')).data;
   const pc = equipos.find((e) => e.serie === 'DL-8843'); // responsable: Dr. Carlos Ruiz
@@ -92,7 +92,7 @@ test('flujo completo: enviada → asignada → contacto → en proceso → termi
   assert.equal((await solicitante.post('/api/incidencias', { equipo_id: pc.id, servicio_id: srv.id, descripcion: 'Segundo reporte duplicado del mismo problema.' })).status, 409, 'duplicado abierto');
 
   // Seguridad: otro solicitante no ve la incidencia; el solicitante no puede asignar
-  const otro = await sesion('maria.ochoa@tecnm.mx');
+  const otro = await sesion('maria.ochoa@culiacan.tecnm.mx');
   assert.equal((await otro.get(`/api/incidencias/${id}`)).status, 403);
   assert.equal((await solicitante.post(`/api/incidencias/${id}/asignar`, {})).status, 403);
 
@@ -121,7 +121,7 @@ test('flujo completo: enviada → asignada → contacto → en proceso → termi
   assert.equal((await tec.put(`/api/incidencias/${id}/contactos/${cid}`, { accion: 'confirmar' })).status, 400, 'el técnico debe anotar la confirmación verbal');
 
   // Confirma el responsable del CI (Dr. Carlos Ruiz), no el solicitante ni el técnico
-  const responsable = await sesion('carlos.ruiz@tecnm.mx');
+  const responsable = await sesion('carlos.ruiz@culiacan.tecnm.mx');
   assert.equal((await responsable.get(`/api/incidencias/${id}`)).status, 200, 'el responsable del equipo ve la incidencia');
   const conf = await responsable.put(`/api/incidencias/${id}/contactos/${cid}`, { accion: 'confirmar', notas: 'Aquí los espero' });
   assert.equal(conf.data.contactos.at(-1).estado, 'confirmada');
@@ -162,9 +162,9 @@ test('flujo completo: enviada → asignada → contacto → en proceso → termi
 });
 
 test('reasignación, reapertura y cancelación', async () => {
-  const jefe = await sesion('jefe.taller@tecnm.mx');
-  const sol = await sesion('jorge.lopez@tecnm.mx', PASSWORD_DEMO).catch(() => null);
-  const solic = await sesion('maria.ochoa@tecnm.mx');
+  const jefe = await sesion('jefe.taller@culiacan.tecnm.mx');
+  const sol = await sesion('jorge.lopez@culiacan.tecnm.mx', PASSWORD_DEMO).catch(() => null);
+  const solic = await sesion('maria.ochoa@culiacan.tecnm.mx');
   const equipos = (await jefe.get('/api/equipos?limit=100')).data.datos;
   const srv = (await jefe.get('/api/servicios')).data.find((s) => s.clave === 'SRV-MP-01');
   const pc = equipos.find((e) => e.serie === 'LN-2093');
@@ -184,7 +184,7 @@ test('reasignación, reapertura y cancelación', async () => {
 });
 
 test('catálogos: restricciones al eliminar y reglas de usuarios', async () => {
-  const admin = await sesion('admin@tecnm.mx');
+  const admin = await sesion('admin@culiacan.tecnm.mx');
   const marcas = (await admin.get('/api/marcas')).data;
   const hp = marcas.find((m) => m.nombre === 'HP');
   assert.equal((await admin.del(`/api/marcas/${hp.id}`)).status, 409, 'marca con equipos');
@@ -196,34 +196,34 @@ test('catálogos: restricciones al eliminar y reglas de usuarios', async () => {
   const yo = (await admin.get('/api/auth/me')).data.usuario;
   const u = (await admin.get(`/api/usuarios/${yo.id}`)).data;
   assert.equal((await admin.put(`/api/usuarios/${yo.id}`, { ...u, activo: false })).status, 409, 'no puede desactivarse a sí mismo');
-  assert.equal((await admin.post('/api/usuarios', { nombre: 'Débil', email: 'debil@tecnm.mx', rol: 'reportador', password: 'corta' })).status, 400);
-  const creado = await admin.post('/api/usuarios', { nombre: 'Nuevo Técnico', email: 'nuevo.tec@tecnm.mx', rol: 'tecnico', password: 'Segura2026!' });
+  assert.equal((await admin.post('/api/usuarios', { nombre: 'Débil', email: 'debil@culiacan.tecnm.mx', rol: 'reportador', password: 'corta' })).status, 400);
+  const creado = await admin.post('/api/usuarios', { nombre: 'Nuevo Técnico', email: 'nuevo.tec@culiacan.tecnm.mx', rol: 'tecnico', password: 'Segura2026!' });
   assert.equal(creado.status, 201);
-  assert.ok((await admin.get('/api/tecnicos')).data.some((t) => t.email === 'nuevo.tec@tecnm.mx'), 'se crea la ficha de técnico');
+  assert.ok((await admin.get('/api/tecnicos')).data.some((t) => t.email === 'nuevo.tec@culiacan.tecnm.mx'), 'se crea la ficha de técnico');
 
   // Registro público: siempre entra como reportador
   const reg = await sesion('x', 'y');
-  const r = await reg.post('/api/auth/registro', { nombre: 'Persona Nueva', email: 'persona@tecnm.mx', password: 'Clave2026!', departamento_id: (await admin.get('/api/departamentos')).data[0].id, rol: 'admin' });
+  const r = await reg.post('/api/auth/registro', { nombre: 'Persona Nueva', email: 'persona@culiacan.tecnm.mx', password: 'Clave2026!', departamento_id: (await admin.get('/api/departamentos')).data[0].id, rol: 'admin' });
   assert.equal(r.status, 201);
   assert.equal(r.data.usuario.rol, 'reportador');
 });
 
 test('todos los reportes y el dashboard responden', async () => {
-  const jefe = await sesion('jefe.taller@tecnm.mx');
+  const jefe = await sesion('jefe.taller@culiacan.tecnm.mx');
   for (const clave of Object.keys(REPORTES).filter((k) => !REPORTES[k].soloAdmin)) {
     const r = await jefe.get(`/api/reportes/${clave}`);
     assert.equal(r.status, 200, `${clave}: ${JSON.stringify(r.data)}`);
     assert.ok(Array.isArray(r.data.columnas) && Array.isArray(r.data.filas), clave);
   }
   assert.equal((await jefe.get('/api/reportes/auditoria')).status, 404, 'auditoría solo para admin');
-  const admin = await sesion('admin@tecnm.mx');
+  const admin = await sesion('admin@culiacan.tecnm.mx');
   assert.equal((await admin.get('/api/reportes/auditoria')).status, 200);
 
   const tecTabla = (await jefe.get('/api/reportes/inc_tecnico')).data;
   assert.ok(tecTabla.filas.length >= 3);
   assert.ok(tecTabla.filas.every((f) => 'calificacion' in f && 'asignadas' in f));
 
-  for (const email of ['jefe.taller@tecnm.mx', 'laura.mendez@tecnm.mx', 'carlos.ruiz@tecnm.mx', 'admin@tecnm.mx']) {
+  for (const email of ['jefe.taller@culiacan.tecnm.mx', 'laura.mendez@culiacan.tecnm.mx', 'carlos.ruiz@culiacan.tecnm.mx', 'admin@culiacan.tecnm.mx']) {
     const s = await sesion(email);
     const d = await s.get('/api/dashboard');
     assert.equal(d.status, 200, email);

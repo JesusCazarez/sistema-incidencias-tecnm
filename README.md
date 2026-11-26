@@ -15,10 +15,10 @@ Abre **http://localhost:3000**. La primera vez se crea la base de datos (`data/i
 ## Usuarios de ejemplo (contraseña de todos: `Tecnm2026!`)
 | Rol | Correo |
 |---|---|
-| Administrador | admin@tecnm.mx |
-| Jefe de taller | jefe.taller@tecnm.mx · admin.taller@tecnm.mx |
-| Técnico | laura.mendez@ · miguel.castro@ · sofia.valenzuela@ · daniel.felix@ (todos @tecnm.mx) |
-| Solicitante | carlos.ruiz@ · ana.beltran@ · jorge.lopez@ · maria.ochoa@ · patricia.soto@ · ricardo.gaxiola@ · elena.camacho@ · luis.armenta@ (todos @tecnm.mx) |
+| Administrador | admin@culiacan.tecnm.mx |
+| Jefe de taller | jefe.taller@culiacan.tecnm.mx · admin.taller@culiacan.tecnm.mx |
+| Técnico | laura.mendez@ · miguel.castro@ · sofia.valenzuela@ · daniel.felix@ (todos @culiacan.tecnm.mx) |
+| Solicitante | carlos.ruiz@ · ana.beltran@ · jorge.lopez@ · maria.ochoa@ · patricia.soto@ · ricardo.gaxiola@ · elena.camacho@ · luis.armenta@ (todos @culiacan.tecnm.mx) |
 
 Los datos de ejemplo incluyen 9 departamentos, 12 ubicaciones, 28 equipos de 7 tipos, 14 refacciones y 41 incidencias en todos los estados.
 Cualquier persona también puede crear su cuenta de Solicitante desde "Crear cuenta".
@@ -35,6 +35,23 @@ Cualquier persona también puede crear su cuenta de Solicitante desde "Crear cue
 
 **Importante sobre el plan gratuito:** el servidor se duerme tras 15 min sin uso (el primer acceso tarda ~1 min) y su disco no es permanente: al reiniciarse vuelve a los datos de ejemplo. Para conservar datos reales usa un plan con disco persistente (Render *Starter* + *Disk* montado en `/var/data` y `DB_PATH=/var/data/incidencias.db`).
 
+## Correo institucional y cuenta Microsoft
+- Solo se aceptan correos **@culiacan.tecnm.mx**. Se valida al registrarse, al iniciar sesión y cuando el administrador crea o edita usuarios. Se cambia con `ALLOWED_EMAIL_DOMAINS`.
+- **Inicio de sesión con Microsoft** (cuenta institucional de alumnos y docentes): verifica con Microsoft que la cuenta exista y pertenezca al directorio de `culiacan.tecnm.mx`. La primera vez se crea automáticamente una cuenta de *Solicitante* y se pide el departamento. Si el administrador ya había creado al usuario (técnico, jefe…), se vincula por correo y conserva su rol.
+- Mientras no se configure Microsoft, el sistema funciona con correo y contraseña (útil para la demostración).
+
+### Activarlo (registro de la aplicación en Microsoft Entra ID)
+1. Entra a https://entra.microsoft.com con tu cuenta institucional → **Identidad → Aplicaciones → Registros de aplicaciones → Nuevo registro**.
+2. Nombre: *Incidencias TecNM*. Tipos de cuenta: **Solo cuentas de este directorio organizativo**.
+3. URI de redirección (Web): `https://TU-DOMINIO/api/auth/microsoft/callback` (para pruebas locales también `http://localhost:3000/api/auth/microsoft/callback`).
+4. Copia el **Id. de aplicación (cliente)**; en **Certificados y secretos** crea un **secreto de cliente** y copia su valor.
+5. Define las variables: `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT=culiacan.tecnm.mx` (o el Id. del directorio) y `PUBLIC_URL=https://TU-DOMINIO`.
+
+> Si tu cuenta no tiene permiso para registrar aplicaciones o el directorio exige aprobación de un administrador, solicítalo al Centro de Cómputo del campus: es una aplicación que solo lee nombre y correo (`openid profile email`).
+
+Variables relacionadas: `PASSWORD_LOGIN=false` deja solo el acceso con Microsoft; `REGISTRO_PASSWORD=true` permite crear cuentas con contraseña aunque Microsoft esté activo.
+**Datos de ejemplo:** en uso real arranca con `SEED_DEMO=false`; los usuarios de ejemplo usan nombres ficticios con el dominio institucional.
+
 ## Flujo de una incidencia
 1. **Solicitante** reporta una falla de un equipo (*Enviada*).
 2. **Jefe de taller** la asigna: por **rotación** automática (round-robin con especialidad) o manual (*Asignada*).
@@ -50,7 +67,7 @@ Equipos (con especificaciones por tipo y **bitácora** por CI), responsables, ub
 Contraseñas con scrypt, sesión en cookie HttpOnly firmada, bloqueo tras 5 intentos fallidos (15 min), validación y permisos en el servidor, CSP, verificación de Origin, bitácora de auditoría.
 
 ## Configuración (variables de entorno o archivo `.env`)
-`PORT` (3000) · `HOST` (0.0.0.0) · `DB_PATH` · `JWT_SECRET` · `TRUST_PROXY` · `SEED_DEMO` (`false` = solo crea el admin) · `ADMIN_EMAIL` / `ADMIN_PASSWORD` · `COOKIE_SECURE` (`true` tras HTTPS; automático en Render) · `SESSION_HOURS` (8).
+`ALLOWED_EMAIL_DOMAINS` (culiacan.tecnm.mx) · `MS_CLIENT_ID` · `MS_CLIENT_SECRET` · `MS_TENANT` · `PUBLIC_URL` · `PASSWORD_LOGIN` · `REGISTRO_PASSWORD` · `PORT` (3000) · `HOST` (0.0.0.0) · `DB_PATH` · `JWT_SECRET` · `TRUST_PROXY` · `SEED_DEMO` (`false` = solo crea el admin) · `ADMIN_EMAIL` / `ADMIN_PASSWORD` · `COOKIE_SECURE` (`true` tras HTTPS; automático en Render) · `SESSION_HOURS` (8).
 **En producción**: usa `SEED_DEMO=false`, cambia la contraseña del admin y sirve detrás de HTTPS.
 
 ## Comandos
@@ -64,4 +81,4 @@ public/   index.html, css/styles.css, js/ (api, state, ui, router, main, pages/*
 ```
 
 ## Limitaciones
-Sin envío de correos ni recuperación de contraseña por email (el administrador restablece contraseñas); sin archivos adjuntos; SQLite es adecuado para un taller/campus, no para alta concurrencia.
+Sin envío de correos; quien entra con contraseña la recupera con el administrador (con Microsoft no hace falta); sin archivos adjuntos; SQLite es adecuado para un taller/campus, no para alta concurrencia.

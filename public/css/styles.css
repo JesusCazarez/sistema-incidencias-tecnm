@@ -309,3 +309,10 @@ tr.siguiente td { background: color-mix(in srgb, #e1a21f 14%, transparent) !impo
 .cols-reportes nav a { text-decoration: none; color: var(--texto-2); font-size: .92rem; }
 .cols-reportes nav a:hover, .cols-reportes nav a[aria-current] { color: var(--primario); text-decoration: underline; }
 .cols-reportes { grid-template-columns: 250px minmax(0, 1fr); }
+
+/* Acceso con Microsoft */
+.btn-ms { width: 100%; gap: 10px; background: #fff; color: #1b1b1b; border-color: #8c8c8c; }
+.btn-ms:hover { background: #f3f3f3; }
+.separador { display: flex; align-items: center; gap: 10px; color: var(--texto-2); font-size: .85rem; margin: 6px 0; }
+.separador::before, .separador::after { content: ""; flex: 1; border-top: 1px solid var(--borde); }
+.formulario .btn-ms { margin-top: 4px; }

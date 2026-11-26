@@ -31,7 +31,7 @@ export function validarPolitica(password) {
 
 // --------------------------- Token firmado (HS256) ---------------------------
 let secreto = null;
-function getSecreto() {
+export function getSecreto() {
   if (secreto) return secreto;
   secreto = config.jwtSecret || getConfig('jwt_secret');
   if (!secreto) {
@@ -92,7 +92,7 @@ export const cookieBorrar = () => cookieSesion('', 0).replace('sid=;', 'sid=;') 
 export function usuarioDeSesion(req) {
   const payload = verificarToken(leerCookies(req).sid);
   if (!payload) return null;
-  const u = get('SELECT id, email, nombre, rol, departamento_id, telefono, activo, debe_cambiar_password FROM usuarios WHERE id = ?', payload.sub);
+  const u = get('SELECT id, email, nombre, rol, departamento_id, telefono, activo, debe_cambiar_password, proveedor FROM usuarios WHERE id = ?', payload.sub);
   if (!u || !u.activo) return null;
   return u;
 }

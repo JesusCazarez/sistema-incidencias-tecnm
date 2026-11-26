@@ -68,8 +68,21 @@ const NAV = [
 ];
 
 // ------------------------------------ Acceso ----------------------------------------
+let opcionesAcceso = null;
+const MS_LOGO = '<svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>';
+
 async function mostrarLogin(mensaje = '', modo = 'login') {
   estado.usuario = null;
+  if (!opcionesAcceso) {
+    try { opcionesAcceso = await api.get('/api/publico/config'); } catch { opcionesAcceso = { microsoft: false, registro: true, login_password: true, dominios: [] }; }
+  }
+  const op = opcionesAcceso;
+  if (modo === 'registro' && !op.registro) modo = 'login';
+  const dominio = op.dominios[0] ? '@' + op.dominios[0] : '';
+  let error = '';
+  // Mensaje de error devuelto por el inicio de sesión con Microsoft (#/?acceso=...)
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (q.get('acceso')) { error = q.get('acceso'); history.replaceState(null, '', location.pathname + '#/'); }
   let departamentos = [];
   if (modo === 'registro') {
     try { departamentos = await api.get('/api/publico/departamentos'); } catch { /* se muestra el error al enviar */ }
@@ -90,21 +103,28 @@ async function mostrarLogin(mensaje = '', modo = 'login') {
       <form data-envio="${esReg ? 'registro' : 'login'}" novalidate class="formulario">
         <h2>${esReg ? 'Crear cuenta' : 'Iniciar sesión'}</h2>
         ${mensaje ? html`<div class="alerta a-info" role="status">${mensaje}</div>` : ''}
+        ${error ? html`<div class="alerta a-error" role="alert">${error}</div>` : ''}
+        ${op.microsoft && !esReg ? html`<a class="btn btn-lg btn-ms" href="/api/auth/microsoft">${crudo(MS_LOGO)} Iniciar sesión con Microsoft</a>
+          <p class="hint" style="text-align:center">Usa tu cuenta institucional ${dominio}</p>
+          ${op.login_password ? html`<div class="separador"><span>o con contraseña</span></div>` : ''}` : ''}
+        ${!op.login_password && !esReg ? '' : html`
         ${esReg ? html`
           ${campo({ nombre: 'nombre', etiqueta: 'Nombre completo', requerido: true, autocomplete: 'name' })}
           ${campo({ nombre: 'departamento_id', etiqueta: 'Departamento', tipo: 'select', requerido: true, opciones: departamentos.map((d) => ({ v: d.id, l: d.nombre })) })}
           ${campo({ nombre: 'telefono', etiqueta: 'Teléfono o extensión', autocomplete: 'tel' })}` : ''}
-        ${campo({ nombre: 'email', etiqueta: 'Correo institucional', tipo: 'email', requerido: true, autocomplete: 'username' })}
+        ${campo({ nombre: 'email', etiqueta: 'Correo institucional', tipo: 'email', requerido: true, autocomplete: 'username', placeholder: dominio ? `usuario${dominio}` : '', ayuda: esReg && dominio ? `Solo se aceptan correos ${op.dominios.map((d) => '@' + d).join(' o ')}.` : '' })}
         ${campo({ nombre: 'password', etiqueta: 'Contraseña', tipo: 'password', requerido: true, autocomplete: esReg ? 'new-password' : 'current-password', ayuda: esReg ? 'Mínimo 8 caracteres, con letras y números.' : '' })}
         <p class="form-error" role="alert"></p>
-        <button class="btn btn-lg" type="submit">${esReg ? 'Crear cuenta' : 'Entrar'}</button>
-        <p class="acceso-cambio">${esReg ? html`¿Ya tienes cuenta? <a href="#" data-accion="a-login">Inicia sesión</a>` : html`¿Eres nuevo? <a href="#" data-accion="a-registro">Crea tu cuenta</a>`}</p>
-        ${esReg ? '' : html`<p class="hint">¿Olvidaste tu contraseña? Solicita al administrador del sistema que la restablezca.</p>`}
+        <button class="btn btn-lg ${op.microsoft && !esReg ? 'btn-sec' : ''}" type="submit">${esReg ? 'Crear cuenta' : 'Entrar'}</button>`}
+        ${esReg ? html`<p class="acceso-cambio">¿Ya tienes cuenta? <a href="#" data-accion="a-login">Inicia sesión</a></p>`
+          : op.registro ? html`<p class="acceso-cambio">¿Eres nuevo? <a href="#" data-accion="a-registro">Crea tu cuenta</a></p>`
+          : op.microsoft ? html`<p class="acceso-cambio">¿Primera vez? Entra con Microsoft y tu cuenta se crea automáticamente.</p>` : ''}
+        ${esReg || !op.login_password ? '' : html`<p class="hint">¿Olvidaste tu contraseña? Solicita al administrador del sistema que la restablezca.</p>`}
       </form>
     </section>
   </main>`);
   const form = app.querySelector('form');
-  form.elements.email.focus();
+  form.elements.email?.focus();
   enlazar(app.firstElementChild, {
     'a-login': (_, e) => { e.preventDefault(); mostrarLogin(); },
     'a-registro': (_, e) => { e.preventDefault(); mostrarLogin('', 'registro'); },
@@ -116,6 +136,12 @@ async function mostrarLogin(mensaje = '', modo = 'login') {
 async function enviarAcceso(form, url) {
   const boton = form.querySelector('[type=submit]');
   if (!form.checkValidity()) return form.reportValidity();
+  const doms = opcionesAcceso?.dominios || [];
+  const correo = String(form.elements.email?.value || '').trim().toLowerCase();
+  if (doms.length && !doms.includes(correo.split('@')[1])) {
+    const m = `Usa tu correo institucional (${doms.map((d) => '@' + d).join(' o ')}).`;
+    return marcarErrores(form, { message: m, campos: { email: m } });
+  }
   boton.disabled = true;
   try {
     await api.post(url, leerFormulario(form));
@@ -241,9 +267,28 @@ function menuCuenta() {
   p.id = 'cuenta-panel';
   p.className = 'cuenta-panel';
   p.innerHTML = String(html`<div class="cuenta-datos"><strong>${u.nombre}</strong><small>${u.email}</small><small>${NOMBRE_ROL[u.rol]}</small></div>
-    <button data-accion="pass">Cambiar contraseña</button><button data-accion="salir">Cerrar sesión</button>`);
+    <button data-accion="perfil">Mi departamento y teléfono</button>${u.proveedor === 'microsoft' ? '' : html`<button data-accion="pass">Cambiar contraseña</button>`}<button data-accion="salir">Cerrar sesión</button>`);
   document.querySelector('.barra').appendChild(p);
-  enlazar(p, { pass: () => { p.remove(); cambiarPassword(); }, salir: cerrarSesion });
+  enlazar(p, { pass: () => { p.remove(); cambiarPassword(); }, perfil: () => { p.remove(); completarPerfil(false); }, salir: cerrarSesion });
+}
+
+/** Departamento y teléfono del usuario (obligatorio la primera vez que entra con Microsoft). */
+async function completarPerfil(obligatorio) {
+  const deptos = await api.get('/api/publico/departamentos');
+  const ok = await formModal({
+    titulo: obligatorio ? 'Completa tu perfil' : 'Mi departamento y teléfono',
+    cerrable: !obligatorio,
+    antes: obligatorio ? html`<div class="alerta a-info">Bienvenido(a), ${estado.usuario.nombre}. Indica tu departamento para poder reportar y dar seguimiento a incidencias.</div>` : '',
+    campos: [
+      { nombre: 'departamento_id', etiqueta: 'Departamento', tipo: 'select', requerido: true, ancho: 'completo', opciones: deptos.map((d) => ({ v: d.id, l: d.nombre })) },
+      { nombre: 'telefono', etiqueta: 'Teléfono o extensión', ancho: 'completo', autocomplete: 'tel' },
+    ],
+    valores: estado.usuario,
+    textoEnviar: 'Guardar',
+    enviar: (d) => api.put('/api/auth/perfil', d),
+  });
+  if (ok && ok !== true) { Object.assign(estado.usuario, ok.usuario); aviso('Perfil actualizado.'); }
+  else if (obligatorio) completarPerfil(true);
 }
 
 export async function cambiarPassword(obligatorio = false) {
@@ -284,6 +329,7 @@ async function arrancar() {
   }
   montarEstructura();
   if (estado.usuario.debe_cambiar_password) cambiarPassword(true);
+  else if (!estado.usuario.departamento_id && estado.usuario.rol === 'reportador') completarPerfil(true);
 }
 
 window.addEventListener('sesion-expirada', () => {

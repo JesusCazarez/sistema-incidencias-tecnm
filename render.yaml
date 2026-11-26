@@ -14,3 +14,12 @@ services:
         value: "true"
       - key: JWT_SECRET
         generateValue: true
+      # Acceso con Microsoft: llena estos valores en el panel de Render (Environment)
+      - key: MS_CLIENT_ID
+        sync: false
+      - key: MS_CLIENT_SECRET
+        sync: false
+      - key: MS_TENANT
+        value: culiacan.tecnm.mx
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: culiacan.tecnm.mx
