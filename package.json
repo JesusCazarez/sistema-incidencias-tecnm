@@ -1,0 +1,14 @@
+{
+  "name": "sistema-incidencias-tecnm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de gestión de configuraciones e incidencias de servicio técnico - TecNM Campus Culiacán",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test \"server/tests/*.test.js\"",
+    "reset-db": "node server/reset.js"
+  },
+  "engines": { "node": ">=22.13" }
+}

@@ -1,0 +1,16 @@
+# Despliegue en Render (https://render.com): New + > Blueprint > elige este repositorio.
+services:
+  - type: web
+    name: incidencias-tecnm
+    runtime: node
+    plan: free
+    buildCommand: "node -v"
+    startCommand: "node server/index.js"
+    healthCheckPath: /api/salud
+    envVars:
+      - key: NODE_VERSION
+        value: 22.20.0
+      - key: SEED_DEMO
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
