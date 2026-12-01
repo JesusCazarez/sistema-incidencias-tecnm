@@ -13,7 +13,7 @@ registrar('/asignacion', {
     const [r, rot] = await Promise.all([api.get('/api/incidencias', { estado: 'Enviada', orden: 'prioridad', limit: 100 }), api.get('/api/rotacion')]);
     const sig = rot.siguiente;
     const w = pintar(html`
-      <div class="cab-pagina"><div><h1>Incidencias por asignar</h1><p>Las más urgentes y antiguas aparecen primero. Asigna a un técnico: la rotación sugiere a quién le toca.</p></div>
+      <div class="cab-pagina"><div><h1>Incidencias por asignar</h1><p>Las más urgentes y antiguas aparecen primero. Compara cada una con la base de conocimiento y asígnala: se sugiere a quien ya resolvió el mismo error o a quien sigue en la rotación.</p></div>
         <a class="btn btn-sec" href="#/rotacion">Ver rotación</a></div>
       ${!sig ? html`<div class="alerta a-error" role="alert"><strong>No hay técnicos activos y disponibles.</strong> No se pueden asignar incidencias. <a href="#/tecnicos">Revisa el catálogo de técnicos</a>.</div>`
         : html`<div class="sugerencia" style="margin:0"><strong>Siguiente en la rotación: ${sig.nombre}</strong> (turno #${sig.orden_rotacion}). Si el servicio requiere una especialidad, se sugerirá a quien la tenga.</div>`}
@@ -23,7 +23,8 @@ registrar('/asignacion', {
         { t: 'Servicio', f: (i) => html`${i.servicio_nombre}<span class="sub">${i.servicio_categoria}</span>` },
         { t: 'Equipo', f: (i) => html`${i.codigo_inventario} · ${i.marca_nombre} ${i.equipo_modelo}<span class="sub">${i.ubicacion_nombre || 'Sin ubicación'}</span>` },
         { t: 'Solicitante', f: (i) => html`${i.solicitante_nombre}<span class="sub">${i.departamento_nombre || ''}</span>` },
-        { t: '', clase: 'acc', f: (i) => html`<button class="btn btn-s" data-accion="asignar" data-id="${i.id}">Asignar</button> <a class="btn btn-sec btn-s" href="#/incidencias/${i.id}">Ver</a>` },
+        { t: 'Base de conocimiento', f: (i) => (i.error_conocido_clave ? html`<a class="folio" href="#/conocimiento/${i.error_conocido_id}">${i.error_conocido_clave}</a><span class="sub">${i.error_conocido_titulo}</span>` : i.fecha_comparacion ? html`<span class="peq">Sin coincidencias</span>` : html`<span class="etiqueta etq-retraso">Sin comparar</span>`) },
+        { t: '', clase: 'acc', f: (i) => (i.fecha_comparacion ? html`<button class="btn btn-s" data-accion="asignar" data-id="${i.id}">Asignar</button> <a class="btn btn-sec btn-s" href="#/incidencias/${i.id}">Ver</a>` : html`<a class="btn btn-s" href="#/incidencias/${i.id}">Comparar</a> <button class="btn btn-sec btn-s" data-accion="asignar" data-id="${i.id}">Asignar</button>`) },
       ], r.datos) : vacio('No hay incidencias por asignar', 'Cuando alguien reporte una falla, aparecerá aquí.')}`);
     if (!w) return;
     enlazar(w, {
@@ -43,7 +44,7 @@ registrar('/rotacion', {
   async render({ pintar }) {
     const r = await api.get('/api/rotacion');
     const total = r.tecnicos.reduce((s, t) => s + t.asignaciones_totales, 0);
-    const METODO = { rotacion: 'Rotación', manual: 'Manual', reasignacion: 'Reasignación' };
+    const METODO = { rotacion: 'Rotación', manual: 'Manual', reasignacion: 'Reasignación', experiencia: 'Por experiencia' };
     pintar(html`
       <div class="cab-pagina"><div><h1>Rotación de técnicos</h1><p>Las incidencias se reparten en turnos (round-robin) entre los técnicos activos y disponibles, para equilibrar la carga.</p></div></div>
       <section class="tarjeta"><div class="rotacion-hero">

@@ -5,6 +5,7 @@ import { atender } from './http/router.js';
 import { registrarRutasAuth } from './routes/auth.js';
 import { registrarRutasCatalogos } from './routes/catalogos.js';
 import { registrarRutasOperacion } from './routes/operacion.js';
+import { registrarRutasProblemas } from './routes/problemas.js';
 import { cargarDemo, crearAdminInicial } from './seed.js';
 
 let rutasRegistradas = false;
@@ -13,6 +14,7 @@ function registrarRutas() {
   registrarRutasAuth();
   registrarRutasCatalogos();
   registrarRutasOperacion();
+  registrarRutasProblemas();
   rutasRegistradas = true;
 }
 

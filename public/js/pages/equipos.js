@@ -128,7 +128,7 @@ function vistaEquipo(e, bitacora, incs, gestion, pestaña) {
   const huerfanas = Object.keys(e.especificaciones).filter((k) => !e.plantilla.campos.some((c) => c.nombre === k)).map((k) => [k, e.especificaciones[k]]);
   const TIPO = { configuracion: 'Configuración', incidencia: 'Incidencia', refaccion: 'Refacción' };
   return html`
-    <div class="cab-pagina"><div><p class="peq"><a href="#/equipos">← Equipos</a></p><h1>${e.codigo_inventario} ${equipoBadge(e.estado)}</h1><p>${e.marca_nombre} ${e.modelo} · ${e.tipo_nombre}</p></div>
+    <div class="cab-pagina"><div><p class="peq"><a href="#/equipos">Equipos</a></p><h1><span class="folio-tag">${e.codigo_inventario}</span> ${equipoBadge(e.estado)}</h1><p>${e.marca_nombre} ${e.modelo} · ${e.tipo_nombre}</p></div>
       <div class="acciones">${e.estado !== 'Baja' ? html`<a class="btn" href="${enlace('/incidencias/nueva', { equipo: e.id })}">Reportar falla</a>` : ''}
         ${gestion ? html`<button class="btn btn-sec" data-accion="editar">Editar</button>` : ''}${esAdmin() ? html`<button class="btn btn-sec" data-accion="eliminar">Eliminar</button>` : ''}</div></div>
     <div class="cols-2">
@@ -143,7 +143,7 @@ function vistaEquipo(e, bitacora, incs, gestion, pestaña) {
     <section class="tarjeta">
       <div class="chips" role="tablist" aria-label="Historial del equipo"><button class="chip ${pestaña === 'bitacora' ? 'activo' : ''}" role="tab" aria-selected="${pestaña === 'bitacora'}" data-accion="pestaña" data-p="bitacora">Bitácora del equipo (${bitacora.length})</button><button class="chip ${pestaña === 'incidencias' ? 'activo' : ''}" role="tab" aria-selected="${pestaña === 'incidencias'}" data-accion="pestaña" data-p="incidencias">Incidencias (${incs.length})</button></div>
       <div style="margin-top:14px">${pestaña === 'bitacora'
-        ? (bitacora.length ? html`<ol class="linea">${bitacora.map((b) => html`<li><strong>${b.titulo}</strong> <span class="badge b-enviada">${TIPO[b.tipo]}</span><span class="cuando">${fechaHora(b.fecha)} · ${b.usuario}</span>${b.detalle ? html`<span>${b.detalle}</span>` : ''}${b.incidencia_id ? html`<a class="peq" href="#/incidencias/${b.incidencia_id}">Ver incidencia</a>` : ''}</li>`)}</ol>` : vacio('Sin movimientos registrados'))
+        ? (bitacora.length ? html`<ol class="linea">${bitacora.map((b) => html`<li><strong>${b.titulo}</strong> <span class="badge b-enviada">${TIPO[b.tipo]}</span><span class="cuando">${fechaHora(b.fecha)} · ${b.usuario}</span>${b.detalle ? html`<span>${b.detalle}</span>` : ''} ${b.incidencia_id ? html`<a class="peq" href="#/incidencias/${b.incidencia_id}">Ver incidencia</a>` : ''}</li>`)}</ol>` : vacio('Sin movimientos registrados'))
         : tabla([
           { t: 'Folio', f: (i) => html`<a class="folio" href="#/incidencias/${i.id}">${i.folio}</a><span class="sub">${fecha(i.fecha_envio)}</span>` },
           { t: 'Servicio', f: (i) => i.servicio_nombre }, { t: 'Técnico', f: (i) => i.tecnico_nombre || '—' },

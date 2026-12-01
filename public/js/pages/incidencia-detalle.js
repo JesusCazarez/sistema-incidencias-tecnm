@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { registrar, navegar, enlace } from '../router.js';
 import { html, estadoBadge, prioBadge, estrellas, fecha, fechaHora, hace, dinero, enlazar, formModal, confirmar, aviso, mensajeError, leerFormulario, marcarErrores, tabla, vacio, alerta, crudo, equipoBadge } from '../ui.js';
 import { invalidar, NOMBRE_ROL } from '../state.js';
+import { triada, abrirNuevoProblema, problemaBadge } from './problemas.js';
 
 const PASOS = ['Enviada', 'Asignada', 'En proceso', 'Terminada', 'Liberada', 'Calificada'];
 const ESPERANDO = {
@@ -39,8 +40,8 @@ function vista(d, user) {
   return html`
     <div class="cab-pagina">
       <div>
-        <p class="peq"><a href="#/incidencias">← Incidencias</a></p>
-        <h1>${i.folio} ${estadoBadge(i.estado)}</h1>
+        <p class="peq"><a href="#/incidencias">Incidencias</a></p>
+        <h1><span class="folio-tag">${i.folio}</span> ${estadoBadge(i.estado)}</h1>
         <p>${i.servicio_nombre} · ${prioBadge(i.prioridad)}${i.veces_reabierta ? html` · <span class="peq">Reabierta ${i.veces_reabierta} vez/veces</span>` : ''}</p>
       </div>
     </div>
@@ -67,8 +68,10 @@ function vista(d, user) {
             <div><dt>Liberada</dt><dd>${fechaHora(i.fecha_liberada)}</dd></div>
             <div><dt>Calificación</dt><dd>${i.calificacion ? html`${estrellas(i.calificacion)}${i.comentario_calificacion ? html`<span class="sub">“${i.comentario_calificacion}”</span>` : ''}` : '—'}</dd></div>
             <div class="ancho"><dt>Descripción del problema</dt><dd><p class="texto-largo">${i.descripcion}</p></dd></div>
+            ${d.problemas?.length ? html`<div class="ancho"><dt>Gestión de problemas</dt><dd>${d.problemas.map((p) => html`<a href="#/problemas/${p.id}" class="vinculo-prob"><strong>${p.folio}</strong> ${p.titulo} ${problemaBadge(p.estado)}</a>`)}</dd></div>` : ''}
           </dl>
         </section>
+        ${panelConocimiento(d)}
         ${atencion(d, soyTec)}
         ${refacciones(d)}
         ${comentarios(d)}
@@ -92,7 +95,7 @@ function atencion(d, soyTec) {
         <div class="campo"><label for="diagnostico">Diagnóstico</label><textarea id="diagnostico" name="diagnostico" rows="3" placeholder="¿Qué falla encontraste y cuál es su causa?">${i.diagnostico}</textarea></div>
         <div class="campo"><label for="solucion">Solución realizada</label><textarea id="solucion" name="solucion" rows="3" placeholder="¿Qué hiciste para resolverlo?">${i.solucion}</textarea></div>
         <p class="form-error" role="alert"></p>
-        <div class="acciones"><button class="btn btn-sec" type="submit">Guardar avance</button>${a.terminar ? html`<button class="btn" type="button" data-accion="terminar">Terminar incidencia</button>` : ''}</div>
+        <div class="acciones"><button class="btn btn-sec" type="submit">Guardar avance</button>${d.error_conocido ? html`<button class="btn btn-sec" type="button" data-accion="usar-solucion">Usar la solución de ${d.error_conocido.clave}</button>` : ''}${a.terminar ? html`<button class="btn" type="button" data-accion="terminar">Terminar incidencia</button>` : ''}</div>
       </form></section>`;
   }
   if (!i.diagnostico && !i.solucion) return '';
@@ -124,6 +127,43 @@ function comentarios(d) {
   </section>`;
 }
 
+// ---------------------------------------------- Base de conocimiento (paso "Comparar")
+function panelConocimiento(d) {
+  const { incidencia: i, acciones: a, error_conocido: ec } = d;
+  if (!a.comparar && !ec) return '';
+  if (ec) {
+    return html`<section class="tarjeta destacada" aria-labelledby="h-kb">
+      <div class="tarjeta-cab"><h2 id="h-kb">Coincide con <a class="folio" href="#/conocimiento/${ec.id}">${ec.clave}</a></h2>
+        ${a.comparar ? html`<button class="btn-enlace peq" data-accion="sin-ec">No corresponde</button>` : ''}</div>
+      <p class="peq">Este error ya fue investigado. Sigue la solución documentada.</p>
+      ${triada(ec)}</section>`;
+  }
+  const c = d.coincidencias || [];
+  return html`<section class="tarjeta destacada" aria-labelledby="h-kb">
+    <div class="tarjeta-cab"><h2 id="h-kb">Comparar con la base de conocimiento</h2><button class="btn btn-sec btn-s" data-accion="otro-ec">Buscar otro error conocido</button></div>
+    <p class="peq">${i.fecha_comparacion ? `Se comparó ${hace(i.fecha_comparacion)} y no coincidió con ningún error conocido. Puedes volver a revisar.` : 'Compara el reporte con los errores ya investigados. Si uno coincide, selecciónalo: el técnico verá su causa raíz y solución, y se sugerirá a quien ya lo resolvió.'}</p>
+    ${c.length ? html`<ul class="coincidencias">${c.map((x) => html`<li>
+      <div class="coin-cab"><span class="nivel n-${x.nivel.toLowerCase()}" title="Puntaje ${x.puntaje} de 100">${x.nivel}</span>
+        <span><strong class="folio">${x.clave}</strong> ${x.titulo}<span class="sub">${x.motivos.join(' · ')} · ${x.incidencias_vinculadas} incidencia(s) previas</span></span>
+        <button class="btn btn-s" data-accion="elegir-ec" data-id="${x.id}">Seleccionar</button></div>
+      <details><summary>Ver causa raíz y solución</summary>${triada({ ...x, titulo: null }, { compacta: true })}</details></li>`)}</ul>`
+      : html`<p class="vacio-txt">No hay errores conocidos parecidos a este reporte.</p>`}
+    ${!i.fecha_comparacion ? html`<div class="acciones" style="margin-top:10px"><button class="btn btn-sec btn-s" data-accion="sin-ec">Ninguno coincide</button></div>` : ''}
+  </section>`;
+}
+
+/** Proceso de gestión de incidentes que sigue el jefe de taller antes de asignar. */
+function procesoIncidente(i) {
+  const pasos = [
+    ['Registro', true, `Enviada ${hace(i.fecha_envio)}`],
+    ['Clasificación', true, `${i.servicio_nombre} (${i.servicio_categoria})`],
+    ['Priorización', true, `Prioridad ${i.prioridad}`],
+    ['Comparación', Boolean(i.fecha_comparacion), i.error_conocido_clave ? `Coincide con ${i.error_conocido_clave}` : i.fecha_comparacion ? 'Sin coincidencias' : 'Pendiente: compara con la base de conocimiento'],
+    ['Asignación', false, 'Elige al técnico'],
+  ];
+  return html`<ol class="proceso" aria-label="Proceso de la incidencia">${pasos.map(([t, ok, det]) => html`<li class="${ok ? 'hecho' : ''}"><strong>${t}</strong><span>${det}</span></li>`)}</ol>`;
+}
+
 function panelAcciones(d) {
   const { incidencia: i, acciones: a } = d;
   const botones = [];
@@ -134,7 +174,9 @@ function panelAcciones(d) {
   if (a.reabrir) botones.push(html`<button class="btn btn-sec" data-accion="reabrir">Reabrir: el problema continúa</button>`);
   if (a.calificar) botones.push(html`<button class="btn" data-accion="calificar">Calificar la atención</button>`);
   if (a.cancelar) botones.push(html`<button class="btn btn-sec" data-accion="cancelar">Cancelar incidencia</button>`);
+  if (a.investigar) botones.push(html`<button class="btn btn-sec" data-accion="investigar">Mandar a investigar (gestión de problemas)</button>`);
   return html`<section class="tarjeta" aria-labelledby="h-acc"><h2 id="h-acc">Acciones</h2>
+    ${a.asignar ? procesoIncidente(i) : ''}
     ${botones.length ? html`<div class="acciones" style="flex-direction:column;align-items:stretch">${botones}</div>` : html`<p class="peq" style="margin:0">${i.estado === 'En proceso' && a.trabajar ? 'Registra tu avance y termina la incidencia desde el formulario de atención técnica.' : 'No tienes acciones pendientes en esta incidencia.'}</p>`}
     ${a.iniciar && a.iniciar_bloqueado ? html`<p class="peq" style="margin:10px 0 0">${a.iniciar_bloqueado}</p>` : ''}
   </section>`;
@@ -165,7 +207,7 @@ function panelContacto(d, user) {
 
 function panelAsignaciones(d) {
   if (!d.asignaciones.length) return '';
-  const ETQ = { rotacion: 'Rotación', manual: 'Manual', reasignacion: 'Reasignación' };
+  const ETQ = { rotacion: 'Rotación', manual: 'Manual', reasignacion: 'Reasignación', experiencia: 'Por experiencia' };
   return html`<section class="tarjeta"><h2>Asignación</h2><ul class="lista-simple">${[...d.asignaciones].reverse().map((x) => html`<li><span><strong>${x.tecnico_nombre}</strong><span class="sub">${ETQ[x.metodo]}${x.orden_rotacion ? ` · turno #${x.orden_rotacion}` : ''} · por ${x.asignado_por_nombre} · ${fechaHora(x.fecha)}${x.motivo ? ` · ${x.motivo}` : ''}</span></span></li>`)}</ul></section>`;
 }
 
@@ -182,7 +224,43 @@ function manejadores(d, user, dibujar, id) {
   };
   const post = (ruta, cuerpo = {}) => api.post(`/api/incidencias/${id}/${ruta}`, cuerpo);
 
+  const compararCon = (ecId) => ejecutar(() => post('comparar', ecId ? { error_conocido_id: ecId } : {}), ecId ? 'Error conocido seleccionado.' : 'Comparación registrada.');
   return {
+    'elegir-ec': (b) => compararCon(b.dataset.id),
+    'sin-ec': () => compararCon(null),
+    'otro-ec': async () => {
+      let lista;
+      try { lista = await api.get('/api/conocimiento'); } catch (e) { return aviso(mensajeError(e), 'error'); }
+      if (!lista.length) return aviso('La base de conocimiento está vacía.', 'error');
+      const r = await formModal({
+        titulo: 'Elegir error conocido',
+        campos: [{ nombre: 'error_conocido_id', etiqueta: 'Error conocido', tipo: 'select', requerido: true, ancho: 'completo', opciones: lista.map((x) => ({ v: x.id, l: `${x.clave} · ${x.titulo}` })) }],
+        textoEnviar: 'Seleccionar', enviar: (datos) => post('comparar', datos),
+      });
+      if (r && r !== true) { aviso('Error conocido seleccionado.'); dibujar(r); }
+    },
+    'usar-solucion': (b) => {
+      const f = b.closest('form');
+      const ec = d.error_conocido;
+      if (!f.elements.diagnostico.value.trim()) f.elements.diagnostico.value = `${ec.clave}: ${ec.causa_raiz}`;
+      if (!f.elements.solucion.value.trim()) f.elements.solucion.value = ec.solucion;
+      aviso('Se copiaron la causa raíz y la solución. Ajústalas a lo que hiciste y guarda.');
+    },
+    investigar: async () => {
+      let abiertos = [];
+      try { abiertos = (await api.get('/api/problemas/abiertos')).filter((p) => !(d.problemas || []).some((x) => x.id === p.id)); } catch { /* sin problemas abiertos */ }
+      const nuevo = () => abrirNuevoProblema({ titulo: `Investigar: ${i.servicio_nombre} en ${i.codigo_inventario}`, descripcion: `A partir de ${i.folio}: ${i.descripcion}`, criterio: i.veces_reabierta ? 'ambos' : 'repetitiva', prioridad: i.prioridad, servicio_id: i.servicio_id, tipo_equipo_id: i.tipo_id, incidencias: [{ id: i.id, folio: i.folio, descripcion: i.descripcion }] });
+      if (!abiertos.length) return nuevo();
+      const r = await formModal({
+        titulo: 'Mandar a investigar',
+        antes: html`<p class="peq">Agrega ${i.folio} a un problema que ya se investiga o registra uno nuevo.</p>`,
+        campos: [{ nombre: 'problema_id', etiqueta: 'Problema', tipo: 'select', ancho: 'completo', vacio: 'Registrar un problema nuevo…', opciones: abiertos.map((p) => ({ v: p.id, l: `${p.folio} · ${p.titulo} (${p.estado})` })) }],
+        textoEnviar: 'Continuar',
+        enviar: async (datos) => (datos.problema_id ? api.post(`/api/problemas/${datos.problema_id}/incidencias`, { incidencia_id: i.id }) : 'nuevo'),
+      });
+      if (r === 'nuevo') nuevo();
+      else if (r && r !== true) { aviso(`Agregada a ${r.problema.folio}.`); navegar(`#/problemas/${r.problema.id}`); }
+    },
     asignar: () => abrirAsignar(d, dibujar),
     iniciar: async (b) => {
       if (b.getAttribute('aria-disabled') === 'true') return aviso(d.acciones.iniciar_bloqueado, 'error');
@@ -287,10 +365,19 @@ export async function abrirAsignar(d, alTerminar) {
   const sug = d.sugerencia ?? (await api.get('/api/rotacion/sugerencia', { categoria: i.servicio_categoria })).tecnico;
   if (!tecnicos.length) return aviso('No hay técnicos disponibles. Revisa el catálogo de técnicos.', 'error');
   const sugId = sug?.usuario_id ?? null;
-  const opciones = tecnicos.filter((t) => !reasigna || t.usuario_id !== i.tecnico_id).map((t) => ({ v: t.usuario_id, l: `${t.nombre} · turno ${t.orden_rotacion} · ${t.pendientes + t.en_proceso} en atención${t.usuario_id === sugId ? ' · sugerido por rotación' : ''}` }));
+  const exp = (d.experiencia?.tecnicos || []).filter((t) => t.disponible && (!reasigna || t.usuario_id !== i.tecnico_id));
+  const expIds = new Set(exp.map((t) => t.usuario_id));
+  const opciones = tecnicos.filter((t) => !reasigna || t.usuario_id !== i.tecnico_id).map((t) => {
+    const x = exp.find((e) => e.usuario_id === t.usuario_id);
+    return { v: t.usuario_id, l: `${t.nombre} · turno ${t.orden_rotacion} · ${t.pendientes + t.en_proceso} en atención${t.usuario_id === sugId ? ' · sigue en la rotación' : ''}${x ? ` · experiencia: ${x.resueltas} resuelta(s)${x.investigo ? ', investigó la causa' : ''}` : ''}` };
+  });
+  const baseExp = d.experiencia?.base === 'error_conocido' ? html`ya resolvieron <strong>${i.error_conocido_clave}</strong>` : html`ya resolvieron este servicio en este tipo de equipo`;
+  const bloqueExp = exp.length ? html`<div class="experiencia"><p><strong>Técnicos que ${baseExp}</strong></p>
+      <div class="exp-lista">${exp.map((t) => html`<button type="button" class="exp-op" data-tec="${t.usuario_id}"><b>${t.nombre}</b><span>${t.resueltas} resuelta(s)${t.investigo ? ' · investigó la causa raíz' : ''}${t.calificacion ? ` · ${t.calificacion}★` : ''} · ${t.carga} en atención</span></button>`)}</div>
+      <p class="peq" style="margin:6px 0 0">Asignar a alguien con experiencia no requiere motivo.</p></div>` : '';
   const r = await formModal({
     titulo: reasigna ? `Reasignar ${i.folio}` : `Asignar ${i.folio}`,
-    antes: html`${sug && !reasigna ? html`<div class="sugerencia"><strong>Siguiente en la rotación: ${sug.nombre}</strong> (turno #${sug.orden_rotacion}).${sug.aviso ? html`<br><span class="peq">${sug.aviso}</span>` : ''}<br><span class="peq">Si eliges a otra persona, deberás explicar el motivo.</span></div>` : ''}
+    antes: html`${!reasigna && !i.fecha_comparacion ? html`<div class="alerta a-aviso" style="margin-bottom:12px">Esta incidencia aún no se compara con la base de conocimiento. Hazlo antes de asignar para aprovechar soluciones ya probadas.</div>` : ''}${!reasigna ? bloqueExp : ''}${sug && !reasigna ? html`<div class="sugerencia"><strong>Siguiente en la rotación: ${sug.nombre}</strong> (turno #${sug.orden_rotacion}).${sug.aviso ? html`<br><span class="peq">${sug.aviso}</span>` : ''}<br><span class="peq">Si eliges a otra persona, deberás explicar el motivo.</span></div>` : ''}
       <p class="peq">${i.servicio_nombre} (${i.servicio_categoria}) · ${i.codigo_inventario} · ${i.ubicacion_nombre || 'sin ubicación'}</p>`,
     campos: [
       { nombre: 'tecnico_id', etiqueta: reasigna ? 'Nuevo técnico' : 'Técnico', tipo: 'select', requerido: true, ancho: 'completo', opciones, valor: reasigna ? '' : sugId },
@@ -301,8 +388,10 @@ export async function abrirAsignar(d, alTerminar) {
     alMontar: (form) => {
       if (reasigna) return;
       const motivo = form.elements.motivo.closest('.campo');
+      form.querySelectorAll('.exp-op').forEach((b) => b.addEventListener('click', () => { form.elements.tecnico_id.value = b.dataset.tec; ajustar(); }));
       const ajustar = () => {
-        const distinto = form.elements.tecnico_id.value !== sugId;
+        form.querySelectorAll('.exp-op').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tec === form.elements.tecnico_id.value)));
+        const distinto = form.elements.tecnico_id.value !== sugId && !expIds.has(form.elements.tecnico_id.value);
         motivo.hidden = !distinto;
         form.elements.motivo.required = distinto;
       };

@@ -18,6 +18,10 @@ registrar('/', {
     const t = (n, texto, href) => n > 0 && tareas.push({ n, texto, href });
     if (gestion) {
       t(A.sin_asignar, 'incidencias por asignar a un técnico', '#/asignacion');
+      t(A.sin_comparar, 'incidencias por comparar con la base de conocimiento', '#/asignacion');
+      t(A.problemas_por_revisar, 'investigaciones esperan tu aprobación', enlace('/problemas', { estado: 'Por revisar' }));
+      t(A.problemas_sin_investigador, 'problemas sin investigador', enlace('/problemas', { estado: 'Registrado' }));
+      t(A.candidatos_problema, 'patrones de incidencias por investigar', '#/problemas');
       t(A.stock_bajo, 'refacciones en o bajo su mínimo', '#/refacciones');
       t(A.equipos_sin_responsable, 'equipos sin responsable', enlace('/reportes', { r: 'inv_sin_asignar' }));
       t(A.garantias_por_vencer, 'garantías vencen en 60 días', enlace('/reportes', { r: 'inv_garantia' }));
@@ -26,6 +30,7 @@ registrar('/', {
       t(A.mis_sin_contacto, 'asignadas sin contactar al responsable', enlace('/incidencias', { vista: 'asignadas', estado: 'Asignada' }));
       t(A.mis_por_iniciar, 'asignadas por iniciar', enlace('/incidencias', { vista: 'asignadas', estado: 'Asignada' }));
       t(A.mis_en_proceso, 'en proceso (por terminar)', enlace('/incidencias', { vista: 'asignadas', estado: 'En proceso' }));
+      t(A.mis_investigaciones, 'problemas por investigar (causa raíz)', '#/problemas');
     }
     t(A.contactos_por_confirmar, 'horas de atención por confirmar', enlace('/incidencias', { estado: 'Asignada,En proceso' }));
     t(A.por_liberar, 'incidencias terminadas esperan tu liberación', enlace('/incidencias', { estado: 'Terminada' }));
@@ -50,6 +55,8 @@ registrar('/', {
         <div class="metrica"><b>${d.equipos.total}</b><span>Equipos activos (${d.equipos.en_reparacion} en reparación)</span></div>
         <div class="metrica"><b>${d.horas_resolucion_promedio === null ? '—' : num(d.horas_resolucion_promedio)}</b><span>Horas promedio de envío a terminada</span></div>
         <div class="metrica"><b>${d.calificacion_global === null ? '—' : num(d.calificacion_global, 2)}</b><span>Calificación promedio del servicio (de 5)</span></div>
+        <a class="metrica" href="#/conocimiento"><b>${d.conocimiento.errores}</b><span>Errores conocidos · ${d.conocimiento.vinculadas} incidencias resueltas con ellos</span></a>
+        <a class="metrica" href="#/problemas"><b>${d.conocimiento.problemas_abiertos}</b><span>Problemas en investigación o por revisar</span></a>
       </section>` : ''}
       ${user.rol === 'tecnico' && d.mi_calificacion ? html`<section class="metricas"><div class="metrica"><b>${d.mi_calificacion.promedio === null ? '—' : num(d.mi_calificacion.promedio, 2)}</b><span>Tu calificación promedio (${d.mi_calificacion.total} evaluaciones)</span></div></section>` : ''}
       <div class="cols-2">
