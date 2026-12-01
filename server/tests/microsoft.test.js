@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { crearApp } from '../app.js';
+import { cerrarDb } from '../db.js';
 import { config } from '../config.js';
 import { PASSWORD_DEMO } from '../seed.js';
 
@@ -57,6 +58,7 @@ before(async () => {
 });
 after(() => {
   app.close(); proveedor.close();
+  cerrarDb();
   for (const s of ['', '-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
 });
 

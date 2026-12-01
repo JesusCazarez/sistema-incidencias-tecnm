@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { crearApp } from '../app.js';
+import { cerrarDb } from '../db.js';
 import { PASSWORD_DEMO } from '../seed.js';
 import { REPORTES } from '../services/reportes.js';
 
@@ -17,6 +18,7 @@ before(async () => {
 });
 after(() => {
   servidor.close();
+  cerrarDb();
   for (const s of ['', '-wal', '-shm']) fs.rmSync(tmp + s, { force: true });
 });
 

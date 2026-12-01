@@ -4,6 +4,8 @@ import { badRequest, conflict, forbidden, notFound } from '../http/errors.js';
 import { uuid, esPrivilegiado, notificar, idsPorRol, auditar } from './comun.js';
 import { obtenerEquipo, logEquipo } from './equipos.js';
 import { sugerirTecnico, fijarUltimoOrden } from './rotacion.js';
+import { buscarCoincidencias, tecnicosConExperiencia } from './conocimiento.js';
+import { problemasDeIncidencia } from './problemas.js';
 
 const ABIERTAS = ['Enviada', 'Asignada', 'En proceso', 'Terminada'];
 
@@ -12,7 +14,8 @@ const BASE = `
          mk.nombre AS marca_nombre, te.nombre AS tipo_nombre,
          s.nombre AS servicio_nombre, s.categoria AS servicio_categoria, s.tiempo_estimado_min,
          sol.nombre AS solicitante_nombre, d.nombre AS departamento_nombre,
-         tec.nombre AS tecnico_nombre, resp.nombre AS responsable_nombre, ub.nombre AS ubicacion_nombre
+         tec.nombre AS tecnico_nombre, resp.nombre AS responsable_nombre, ub.nombre AS ubicacion_nombre,
+         e.tipo_id, ec.clave AS error_conocido_clave, ec.titulo AS error_conocido_titulo
   FROM incidencias i
   JOIN equipos e ON e.id = i.equipo_id
   JOIN marcas mk ON mk.id = e.marca_id
@@ -22,7 +25,8 @@ const BASE = `
   LEFT JOIN departamentos d ON d.id = i.departamento_id
   LEFT JOIN usuarios tec ON tec.id = i.tecnico_id
   LEFT JOIN usuarios resp ON resp.id = e.responsable_id
-  LEFT JOIN instalaciones ub ON ub.id = e.ubicacion_id`;
+  LEFT JOIN instalaciones ub ON ub.id = e.ubicacion_id
+  LEFT JOIN errores_conocidos ec ON ec.id = i.error_conocido_id`;
 
 const PESO_PRIORIDAD = "CASE i.prioridad WHEN 'Crítica' THEN 0 WHEN 'Alta' THEN 1 WHEN 'Media' THEN 2 ELSE 3 END";
 
@@ -49,6 +53,11 @@ export function listarIncidencias(actor, f = {}) {
     p.push(actor.id);
   }
   if (f.sin_tecnico === '1') cond.push('i.tecnico_id IS NULL');
+  if (f.sin_comparar === '1') cond.push('i.fecha_comparacion IS NULL');
+  if (f.error_conocido_id) {
+    cond.push('i.error_conocido_id = ?');
+    p.push(f.error_conocido_id);
+  }
   for (const [campo, col] of [['tecnico_id', 'i.tecnico_id'], ['departamento_id', 'i.departamento_id'], ['servicio_id', 'i.servicio_id'], ['equipo_id', 'i.equipo_id'], ['prioridad', 'i.prioridad']]) {
     if (f[campo]) {
       cond.push(`${col} = ?`);
@@ -112,6 +121,9 @@ function acciones(inc, r) {
     reabrir: (r.sol || r.resp || r.admin) && inc.estado === 'Terminada',
     calificar: r.sol && inc.estado === 'Liberada',
     comentar: r.participante,
+    // Gestión de problemas: comparar contra la base de conocimiento y mandar a investigar.
+    comparar: (r.priv && ['Enviada', 'Asignada', 'En proceso'].includes(inc.estado)) || (r.tec && ['Asignada', 'En proceso'].includes(inc.estado)),
+    investigar: r.priv && inc.estado !== 'Cancelada',
   };
   if (a.iniciar && !contactoConfirmado(inc.id)) a.iniciar_bloqueado = 'Primero acuerda y confirma con el responsable la hora de atención.';
   return a;
@@ -135,9 +147,14 @@ export function detalleIncidencia(actor, id) {
     comentarios: all('SELECT * FROM incidencia_comentarios WHERE incidencia_id = ? ORDER BY fecha, rowid', id),
     acciones: acciones(inc, r),
   };
+  const veConocimiento = r.priv || r.tec || actor.rol === 'tecnico';
+  out.error_conocido = inc.error_conocido_id && veConocimiento ? get('SELECT * FROM errores_conocidos WHERE id = ?', inc.error_conocido_id) : null;
+  out.problemas = veConocimiento ? problemasDeIncidencia(id) : [];
+  if (out.acciones.comparar) out.coincidencias = buscarCoincidencias(inc);
   if (out.acciones.asignar || out.acciones.reasignar) {
     const sug = sugerirTecnico(inc.servicio_categoria);
     out.sugerencia = sug.tecnico ? { usuario_id: sug.tecnico.usuario_id, nombre: sug.tecnico.nombre, orden_rotacion: sug.tecnico.orden_rotacion, aviso: sug.motivo } : null;
+    out.experiencia = tecnicosConExperiencia(inc);
   }
   return out;
 }
@@ -225,12 +242,20 @@ export function asignar(actor, id, d) {
 
     let metodo;
     let motivo = String(d.motivo ?? '').trim();
+    const exp = reasigna ? null : tecnicosConExperiencia(inc).tecnicos.find((t) => t.usuario_id === tecnicoId);
     if (reasigna) {
       if (tecnicoId === inc.tecnico_id) throw badRequest('La incidencia ya está asignada a ese técnico.');
       motivo = texto(motivo, 5, 'Indica el motivo de la reasignación.');
       metodo = 'reasignacion';
     } else if (sug.tecnico && tecnicoId === sug.tecnico.usuario_id) {
       metodo = 'rotacion';
+    } else if (exp) {
+      // Técnico que ya resolvió la misma incidencia (mismo error conocido o mismo servicio y tipo de equipo).
+      const base = inc.error_conocido_clave
+        ? `${exp.investigo ? 'investigó la causa raíz y ' : ''}resolvió ${exp.resueltas} incidencia(s) del error conocido ${inc.error_conocido_clave}`
+        : `resolvió ${exp.resueltas} incidencia(s) del mismo servicio en este tipo de equipo`;
+      motivo = motivo ? `${base}. ${motivo}` : base;
+      metodo = 'experiencia';
     } else {
       motivo = texto(motivo, 5, 'Estás saltando la rotación: indica el motivo de la asignación manual.');
       metodo = 'manual';
@@ -244,7 +269,7 @@ export function asignar(actor, id, d) {
     );
     if (metodo === 'rotacion') fijarUltimoOrden(tec.orden_rotacion);
 
-    const etiqueta = { rotacion: 'por rotación', manual: `manualmente (${motivo})`, reasignacion: `como reasignación (${motivo})` }[metodo];
+    const etiqueta = { rotacion: 'por rotación', manual: `manualmente (${motivo})`, reasignacion: `como reasignación (${motivo})`, experiencia: `por experiencia (${motivo})` }[metodo];
     if (reasigna) log(id, inc.estado, inc.estado, actor, `Reasignada de ${inc.tecnico_nombre ?? '—'} a ${tec.nombre} ${etiqueta}.`);
     else log(id, 'Enviada', 'Asignada', actor, `Asignada a ${tec.nombre} ${etiqueta}.`);
     if (!reasigna) run("UPDATE incidencias SET estado = 'Asignada' WHERE id = ?", id);
@@ -253,6 +278,31 @@ export function asignar(actor, id, d) {
     notificar([inc.solicitante_id, inc.responsable_id], `Tu incidencia ${inc.folio} fue asignada a ${tec.nombre}.`, id, actor.id);
     if (reasigna) notificar([inc.tecnico_id], `La incidencia ${inc.folio} fue reasignada a otro técnico.`, id, actor.id);
     auditar(actor, `incidencia.${metodo}`, 'incidencias', id, `${inc.folio} → ${tec.nombre}`);
+    return detalleIncidencia(actor, id);
+  });
+}
+
+// ----------------- Comparar con la base de conocimiento (errores conocidos) -----------------
+/** Paso "Comparar" del proceso: selecciona el error conocido que coincide (o registra que ninguno coincide). */
+export function comparar(actor, id, d) {
+  return tx(() => {
+    const { inc, r } = cargar(actor, id);
+    if (!acciones(inc, r).comparar) throw forbidden('No puedes comparar esta incidencia en su estado actual.');
+    let nota;
+    if (d.error_conocido_id) {
+      const ec = get('SELECT id, clave, titulo FROM errores_conocidos WHERE id = ? AND activo = 1', d.error_conocido_id);
+      if (!ec) throw badRequest('El error conocido no existe o está inactivo.');
+      if (ec.id === inc.error_conocido_id) throw badRequest(`La incidencia ya está vinculada a ${ec.clave}.`);
+      run('UPDATE incidencias SET error_conocido_id = ?, fecha_comparacion = ? WHERE id = ?', ec.id, now(), id);
+      nota = `Comparada con la base de conocimiento: coincide con el error conocido ${ec.clave} (${ec.titulo}).`;
+      if (inc.tecnico_id && !r.tec) notificar([inc.tecnico_id], `${inc.folio} coincide con el error conocido ${ec.clave}: revisa la causa raíz y la solución documentadas.`, id, actor.id);
+    } else {
+      run('UPDATE incidencias SET error_conocido_id = NULL, fecha_comparacion = ? WHERE id = ?', now(), id);
+      nota = inc.error_conocido_id
+        ? `Se desvinculó del error conocido ${inc.error_conocido_clave}: no corresponde.`
+        : 'Comparada con la base de conocimiento: no coincide con ningún error conocido.';
+    }
+    log(id, inc.estado, inc.estado, actor, nota);
     return detalleIncidencia(actor, id);
   });
 }

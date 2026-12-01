@@ -3,7 +3,7 @@
 Software formal de gestión de configuraciones (equipos/CIs) e incidencias de servicio técnico, **sin dependencias externas** (solo Node.js).
 
 ## Requisitos
-- **Node.js 22.13 o superior** (usa `node:sqlite` integrado). Verifica con `node -v`.
+- **Node.js 22.13 o superior** (usa `node:sqlite` integrado). Verifica con `node -v`. Con Node 22.5–22.12 ejecuta `node --experimental-sqlite server/index.js`.
 
 ## Cómo ejecutarlo
 ```bash
@@ -59,6 +59,14 @@ Variables relacionadas: `PASSWORD_LOGIN=false` deja solo el acceso con Microsoft
 4. Técnico **inicia** (*En proceso*, el equipo pasa a "En reparación"), registra diagnóstico, solución y **refacciones** (descuentan inventario) y **termina** (*Terminada*).
 5. Solicitante/responsable **libera** (*Liberada*) o **reabre** si no quedó resuelto.
 6. Solicitante **califica** de 1 a 5 (*Calificada*). Se puede cancelar antes de iniciar.
+
+## Gestión de problemas y base de conocimiento
+1. El **jefe de taller** ve en *Problemas* los **patrones por investigar**: incidencias de los últimos 120 días que se repiten (por tipo de falla o por equipo), que se reabrieron o que tardaron más de lo estimado.
+2. Las **manda a investigar** y asigna un **investigador** (técnico). Se sugiere al que atendió más de esas incidencias.
+3. El investigador revisa el diagnóstico y la solución de cada incidencia vinculada, registra **error conocido, causa raíz y solución** y lo envía a revisión.
+4. El jefe **aprueba** (o devuelve). Se publica en la **base de conocimiento** como `EC-0001…` y se vincula a las incidencias del problema.
+5. En la gestión de incidentes, el proceso queda: **registro → clasificación → priorización → comparación → asignación**. Al **comparar**, el sistema propone los errores conocidos parecidos (mismo servicio, mismo tipo de equipo y palabras en común) y el jefe selecciona el que coincide o marca "ninguno coincide".
+6. Al **asignar**, se sugieren los **técnicos que ya resolvieron ese mismo error** (o el mismo servicio en ese tipo de equipo). Asignar por experiencia no exige motivo y queda registrado como método *experiencia*. El técnico ve la causa raíz y la solución documentadas y puede copiarlas a su reporte.
 
 ## Módulos
 Equipos (con especificaciones por tipo y **bitácora** por CI), responsables, ubicaciones, marcas, tipos de equipo (plantillas), catálogo de servicios, catálogo de técnicos con calificación, rotación, refacciones/inventario, usuarios y departamentos, notificaciones, y **reportes** (inventario; incidencias enviadas/asignadas/en proceso/terminadas/liberadas/calificadas; por departamento; por técnico con calificación; tiempos; refacciones y costos; auditoría) con exportación CSV e impresión.

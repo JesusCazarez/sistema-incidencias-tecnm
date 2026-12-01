@@ -2,6 +2,7 @@ import { all, get } from '../db.js';
 import { hoy } from '../clock.js';
 import { notFound } from '../http/errors.js';
 import { esPrivilegiado } from './comun.js';
+import { candidatos } from './problemas.js';
 
 const col = (clave, etiqueta, tipo = 'texto') => ({ clave, etiqueta, tipo });
 
@@ -252,6 +253,42 @@ export const REPORTES = {
     },
   },
 
+  // ------------------------- Problemas y conocimiento ----------------------
+  prob_errores: {
+    grupo: 'Problemas', titulo: 'Base de conocimiento: errores conocidos y recurrencia', filtros: [],
+    fn: () => ({
+      columnas: [col('clave', 'Clave'), col('error', 'Error conocido'), col('causa_raiz', 'Causa raíz'), col('solucion', 'Solución'),
+        col('servicio', 'Servicio'), col('incidencias', 'Incidencias vinculadas', 'numero'), col('tecnicos', 'Técnicos con experiencia', 'numero'), col('problema', 'Problema de origen')],
+      filas: all(
+        `SELECT ec.clave, ec.titulo AS error, ec.causa_raiz, ec.solucion, COALESCE(s.nombre,'—') AS servicio,
+                (SELECT COUNT(*) FROM incidencias i WHERE i.error_conocido_id = ec.id) AS incidencias,
+                (SELECT COUNT(DISTINCT i.tecnico_id) FROM incidencias i WHERE i.error_conocido_id = ec.id AND i.estado IN ('Terminada','Liberada','Calificada')) AS tecnicos,
+                COALESCE(p.folio,'Captura manual') AS problema
+         FROM errores_conocidos ec LEFT JOIN servicios s ON s.id = ec.servicio_id LEFT JOIN problemas p ON p.id = ec.problema_id
+         WHERE ec.activo = 1 ORDER BY incidencias DESC, ec.clave`
+      ),
+    }),
+  },
+  prob_problemas: {
+    grupo: 'Problemas', titulo: 'Problemas registrados e investigaciones', filtros: ['fecha'],
+    fn: (f) => {
+      const cond = [];
+      const p = [];
+      if (f.desde) { cond.push('substr(p.fecha_registro,1,10) >= ?'); p.push(f.desde); }
+      if (f.hasta) { cond.push('substr(p.fecha_registro,1,10) <= ?'); p.push(f.hasta); }
+      return {
+        columnas: [col('folio', 'Folio'), col('fecha_registro', 'Registrado', 'fecha'), col('titulo', 'Problema'), col('criterio', 'Criterio'),
+          col('investigador', 'Investigador'), col('estado', 'Estado'), col('incidencias', 'Incidencias', 'numero'), col('error_conocido', 'Error conocido')],
+        filas: all(
+          `SELECT p.folio, p.fecha_registro, p.titulo, p.criterio, COALESCE(u.nombre,'Sin asignar') AS investigador, p.estado,
+                  (SELECT COUNT(*) FROM problema_incidencias pi WHERE pi.problema_id = p.id) AS incidencias, COALESCE(ec.clave,'—') AS error_conocido
+           FROM problemas p LEFT JOIN usuarios u ON u.id = p.investigador_id LEFT JOIN errores_conocidos ec ON ec.id = p.error_conocido_id
+           ${cond.length ? `WHERE ${cond.join(' AND ')}` : ''} ORDER BY p.fecha_registro DESC`, ...p
+        ),
+      };
+    },
+  },
+
   // ------------------------------ Refacciones -----------------------------
   ref_uso: {
     grupo: 'Refacciones', titulo: 'Refacciones utilizadas', filtros: ['fecha'],
@@ -382,12 +419,22 @@ export function dashboard(actor) {
     A.mis_sin_contacto = n(
       `SELECT COUNT(*) AS n FROM incidencias i WHERE i.tecnico_id = ? AND i.estado = 'Asignada'
        AND NOT EXISTS (SELECT 1 FROM incidencia_contactos c WHERE c.incidencia_id = i.id AND c.estado IN ('propuesta','reprogramada','confirmada'))`, actor.id);
+    A.mis_investigaciones = n("SELECT COUNT(*) AS n FROM problemas WHERE investigador_id = ? AND estado = 'En investigación'", actor.id);
     const m = get("SELECT ROUND(AVG(calificacion),2) AS prom, COUNT(calificacion) AS n FROM incidencias WHERE tecnico_id = ?", actor.id);
     out.mi_calificacion = { promedio: m.prom, total: m.n };
   }
 
   if (priv) {
     A.sin_asignar = n("SELECT COUNT(*) AS n FROM incidencias WHERE estado = 'Enviada'");
+    A.sin_comparar = n("SELECT COUNT(*) AS n FROM incidencias WHERE estado = 'Enviada' AND fecha_comparacion IS NULL");
+    A.problemas_por_revisar = n("SELECT COUNT(*) AS n FROM problemas WHERE estado = 'Por revisar'");
+    A.problemas_sin_investigador = n("SELECT COUNT(*) AS n FROM problemas WHERE estado = 'Registrado'");
+    A.candidatos_problema = candidatos().por_servicio.length;
+    out.conocimiento = {
+      errores: n('SELECT COUNT(*) AS n FROM errores_conocidos WHERE activo = 1'),
+      problemas_abiertos: n("SELECT COUNT(*) AS n FROM problemas WHERE estado IN ('Registrado','En investigación','Por revisar')"),
+      vinculadas: n('SELECT COUNT(*) AS n FROM incidencias WHERE error_conocido_id IS NOT NULL'),
+    };
     A.sin_tecnicos_disponibles = n("SELECT COUNT(*) AS n FROM tecnicos t JOIN usuarios u ON u.id = t.usuario_id WHERE t.activo = 1 AND t.disponible = 1 AND u.activo = 1 AND u.rol = 'tecnico'") === 0;
     A.stock_bajo = n('SELECT COUNT(*) AS n FROM refacciones WHERE activo = 1 AND stock_actual <= stock_minimo');
     A.garantias_por_vencer = n("SELECT COUNT(*) AS n FROM equipos WHERE garantia_hasta IS NOT NULL AND garantia_hasta >= ? AND julianday(garantia_hasta) - julianday(?) <= 60 AND estado <> 'Baja'", hoy(), hoy());

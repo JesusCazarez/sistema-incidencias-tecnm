@@ -11,6 +11,7 @@ import './pages/equipos.js';
 import './pages/catalogos.js';
 import './pages/tecnicos.js';
 import './pages/reportes.js';
+import './pages/problemas.js';
 
 const app = document.getElementById('app');
 
@@ -33,6 +34,8 @@ const ICONOS = {
   edificio: 'M4 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M14 9h5a1 1 0 0 1 1 1v11M3 21h18M8 8h2M8 12h2M8 16h2',
   campana: 'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 21a2 2 0 0 1-3.4 0',
   menu: 'M3 6h18M3 12h18M3 18h18',
+  lupa: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-5-5',
+  libro: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M9 7h7M9 11h5',
 };
 const icono = (n) => html`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONOS[n]}"/></svg>`;
 
@@ -47,6 +50,11 @@ const NAV = [
     { href: '#/incidencias?vista=mias', et: 'Mis solicitudes', ic: 'lista', roles: ['tecnico', 'reportador'] },
     { href: '#/incidencias', et: 'Todas las incidencias', ic: 'lista', roles: G },
     { href: '#/rotacion', et: 'Rotación de técnicos', ic: 'rotacion', roles: [...G, 'tecnico'] },
+  ] },
+  { grupo: 'Problemas', items: [
+    { href: '#/problemas', et: 'Problemas', ic: 'lupa', roles: G, badge: 'porRevisar' },
+    { href: '#/problemas', et: 'Mis investigaciones', ic: 'lupa', roles: ['tecnico'], badge: 'misInvestigaciones' },
+    { href: '#/conocimiento', et: 'Base de conocimiento', ic: 'libro', roles: [...G, 'tecnico'] },
   ] },
   { grupo: 'Configuraciones', items: [
     { href: '#/equipos', et: 'Equipos (CIs)', ic: 'equipo', roles: TODOS },
@@ -163,7 +171,7 @@ function montarEstructura() {
     <a class="salto" href="#contenido">Saltar al contenido</a>
     <header class="barra">
       <button class="icono barra-menu" data-accion="menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-lateral">${icono('menu')}</button>
-      <span class="barra-titulo">Incidencias · TecNM Culiacán</span>
+      <span class="barra-titulo">Incidencias <small>TecNM Culiacán</small></span>
       <div class="barra-der">
         <div class="notif">
           <button class="icono" data-accion="notif" aria-label="Notificaciones" aria-haspopup="true" aria-expanded="false">${icono('campana')}<span class="punto" id="punto-notif" hidden></span></button>
@@ -218,7 +226,9 @@ async function actualizarConteos() {
   try {
     const set = (nombre, n) => document.querySelectorAll(`[data-badge="${nombre}"]`).forEach((e) => { e.textContent = n; e.hidden = !n; });
     if (['admin', 'jefe_taller'].includes(u.rol)) set('porAsignar', (await api.get('/api/incidencias', { estado: 'Enviada', limit: 1 })).total);
+    if (['admin', 'jefe_taller'].includes(u.rol)) set('porRevisar', (await api.get('/api/problemas', { estado: 'Por revisar' })).length);
     if (u.rol === 'tecnico') set('misPendientes', (await api.get('/api/incidencias', { estado: 'Asignada', mias: 1, limit: 1 })).total);
+    if (u.rol === 'tecnico') set('misInvestigaciones', (await api.get('/api/problemas', { estado: 'En investigación' })).length);
   } catch { /* silencioso: es solo un indicador */ }
 }
 

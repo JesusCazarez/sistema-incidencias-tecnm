@@ -6,6 +6,8 @@ import { uuid } from './services/comun.js';
 import { crearEquipo } from './services/equipos.js';
 import { asegurarTecnico } from './services/usuarios.js';
 import * as inc from './services/incidencias.js';
+import * as prob from './services/problemas.js';
+import { crearError } from './services/conocimiento.js';
 
 export const PASSWORD_DEMO = 'Tecnm2026!';
 
@@ -286,6 +288,92 @@ export function cargarDemo() {
     casos.push({ dias: 0, quien: 'luis', equipo: 'prn4', servicio: 'prn', texto: 'La impresora de ventanillas atasca las hojas de constancias.', hasta: 'enviada' });
     casos.sort((x, y) => y.dias - x.dias);
     for (const c of casos) flujo(c);
+
+    // ---- Gestión de problemas: investigaciones y base de conocimiento de ejemplo ----
+    const incDe = (inicio) => get('SELECT id, tecnico_id FROM incidencias WHERE descripcion LIKE ? ORDER BY fecha_envio LIMIT 1', `${inicio}%`);
+    const tecDe = (incidencia, defecto) => U(Object.keys(usr).find((k) => usr[k] === incidencia?.tecnico_id) ?? defecto);
+    const nuevoProblema = (dias, hora, datos, ids) => { irA(dias, hora); return prob.crearProblema(jefe, { ...datos, incidencia_ids: ids.map((x) => x.id) }).problema.id; };
+
+    // 1) Proyectores que se apagan o manchan la imagen → error conocido aprobado
+    const prjA = incDe('El proyector del aula 105 se apaga');
+    const prjB = incDe('El proyector del aula 105 vuelve');
+    const invA = tecDe(prjA, 'laura');
+    const pA = nuevoProblema(5, 9, {
+      titulo: 'Proyectores del edificio A se apagan solos o proyectan manchas', criterio: 'ambos', prioridad: 'Alta',
+      descripcion: 'El mismo proyector del aula 105 ha fallado dos veces en poco tiempo (se apaga y luego muestra manchas). Afecta las clases; hay que encontrar la causa de fondo.',
+      servicio_id: srv.prj, tipo_equipo_id: tipo.Proyector, investigador_id: invA.id,
+    }, [prjA, prjB]);
+    irA(4, 12);
+    prob.enviarRevision(invA, pA, {
+      error_titulo: 'Proyector se apaga solo o muestra manchas en la imagen',
+      sintomas: 'Se apaga a los pocos minutos de uso, imagen con manchas o tenue, ventilador muy ruidoso, sobrecalentamiento, filtro sucio.',
+      causa_raiz: 'El filtro de aire se obstruye con polvo: el proyector se sobrecalienta, su protección térmica lo apaga y la lámpara se degrada antes de tiempo, lo que produce manchas e imagen tenue.',
+      solucion: 'Limpiar el filtro de aire y el sistema óptico. Si la lámpara rebasa sus horas de vida, reemplazarla (RF-LAMBQ). Prevención: limpieza de filtros cada 3 meses dentro del mantenimiento preventivo.',
+    });
+    irA(4, 16);
+    prob.aprobar(jefe, pA, {});
+
+    // 2) Equipos que se reinician o congelan por temperatura → error conocido aprobado
+    const pcA = incDe('La computadora se reinicia sola');
+    const lapA = incDe('La laptop se calienta mucho');
+    const invB = tecDe(pcA, 'laura');
+    const pB = nuevoProblema(4, 10, {
+      titulo: 'Equipos de cómputo se reinician o se congelan bajo carga', criterio: 'repetitiva', prioridad: 'Media',
+      descripcion: 'Varias computadoras y laptops se reinician, se congelan o se calientan cuando se usan con software pesado en laboratorio.',
+      investigador_id: invB.id,
+    }, [pcA, lapA]);
+    irA(3, 15);
+    prob.enviarRevision(invB, pB, {
+      error_titulo: 'El equipo se reinicia solo, se congela o se calienta demasiado',
+      sintomas: 'Se reinicia al compilar o usar programas pesados, se congela, se calienta mucho, el ventilador hace ruido, va lento.',
+      causa_raiz: 'Pasta térmica seca y polvo acumulado en el disipador y los ventiladores: el procesador llega a su temperatura límite y el equipo se protege reiniciándose o bajando su rendimiento.',
+      solucion: 'Limpieza interna con aire comprimido, cambio de pasta térmica (RF-PASTA) y, si el ventilador hace ruido, reemplazarlo (RF-VENT). Comprobar temperaturas con una prueba de estrés de 15 minutos.',
+    });
+    irA(3, 17);
+    prob.aprobar(jefe, pB, {});
+
+    // 3) Error conocido capturado directamente por el jefe de taller (sin problema de origen)
+    irA(3, 9);
+    const ecImp = crearError(jefe, {
+      titulo: 'Impresora láser mancha, raya o ensucia las hojas',
+      sintomas: 'Imprime con rayas negras, manchas repetidas, hojas sucias del lado derecho o tóner que se corre al tocarlo.',
+      causa_raiz: 'Rodillo de transferencia sucio o desgastado (o tambor del tóner rayado): el tóner no se fija de manera uniforme sobre la hoja.',
+      solucion: 'Limpiar el interior y el rodillo de transferencia; si está desgastado reemplazarlo (RF-RODTR). Si las rayas siguen, cambiar el cartucho de tóner. Imprimir página de prueba.',
+      servicio_id: srv.prn, tipo_equipo_id: tipo.Impresora,
+    });
+    const prnA = incDe('La impresora mancha las hojas');
+    run('UPDATE incidencias SET error_conocido_id = ?, fecha_comparacion = ? WHERE id = ?', ecImp.id, now(), prnA.id);
+    run("INSERT INTO incidencia_historial (id, incidencia_id, estado_anterior, estado_nuevo, usuario_nombre, nota, fecha) VALUES (?,?,'Calificada','Calificada',?,?,?)",
+      uuid(), prnA.id, jefe.nombre, `Vinculada al error conocido ${ecImp.clave} al documentarlo en la base de conocimiento.`, now());
+
+    // 4) Conectividad de red: el investigador ya propuso causa raíz y solución (pendiente de aprobar)
+    const netA = incDe('El laboratorio de redes se quedó sin conectividad');
+    const netB = incDe('La computadora no obtiene dirección IP');
+    const pD = nuevoProblema(1, 9, {
+      titulo: 'Pérdida de conectividad de red en laboratorios', criterio: 'repetitiva', prioridad: 'Alta',
+      descripcion: 'Laboratorios de redes y de electrónica se quedan sin red por fallas en el cableado. Se repite en distintos edificios.',
+      servicio_id: srv.net, investigador_id: usr.daniel,
+    }, [netA, netB]);
+    irA(0, 7);
+    prob.enviarRevision(U('daniel'), pD, {
+      error_titulo: 'Sin conexión de red o la conexión se cae',
+      sintomas: 'No obtiene dirección IP, se cae el internet, la mitad de las máquinas sin conectividad, puerto del switch sin luz.',
+      causa_raiz: 'Cables de parcheo dañados en el conector RJ45 por tensión y manipulación constante; no hay canaleta ni etiquetado en los laboratorios.',
+      solucion: 'Sustituir el cable dañado (RF-CAT6-3), probar el puerto con tester, ordenar y etiquetar el cableado con canaleta. Revisar los puertos del switch con errores.',
+    });
+
+    // 5) Atascos de papel: en investigación (con avance parcial)
+    const atA = incDe('La impresora de la sala de juntas atasca');
+    const atB = incDe('La impresora de ventanillas atasca');
+    const pE = nuevoProblema(0, 23, {
+      titulo: 'Impresoras de inyección atascan el papel con frecuencia', criterio: 'repetitiva', prioridad: 'Media',
+      descripcion: 'Dos impresoras Epson de oficinas atascan las hojas constantemente; se sospecha del tipo de papel o de los rodillos de alimentación.',
+      tipo_equipo_id: tipo.Impresora, investigador_id: usr.miguel,
+    }, [atA, atB]);
+    prob.guardarInvestigacion(U('miguel'), pE, {
+      error_titulo: 'Impresora atasca el papel', sintomas: 'Atasca hojas, jala varias a la vez, arruga el papel.',
+      causa_raiz: 'Pendiente: revisar rodillos de alimentación y el gramaje del papel que usan.', solucion: '',
+    });
 
     // Lo antiguo ya se considera leído; solo lo reciente queda como pendiente.
     const corte = new Date(Date.now() - 3 * dia).toISOString();
