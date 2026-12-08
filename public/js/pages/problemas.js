@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { registrar, navegar, enlace } from '../router.js';
-import { html, tabla, vacio, alerta, fecha, fechaHora, hace, enlazar, formModal, confirmar, aviso, mensajeError, leerFormulario, marcarErrores, estadoBadge, prioBadge, estrellas, num, crudo } from '../ui.js';
+import { html, tabla, vacio, alerta, fecha, fechaHora, hace, enlazar, formModal, confirmar, aviso, mensajeError, leerFormulario, marcarErrores, estadoBadge, prioBadge, estrellas, num, crudo, duracion } from '../ui.js';
 import { catalogo, esGestion } from '../state.js';
 
 const G = ['admin', 'jefe_taller'];
@@ -308,10 +308,12 @@ registrar('/conocimiento/:id', {
       <section class="tarjeta destacada">${triada(e)}
         <p class="peq" style="margin:14px 0 0">${e.servicio_nombre || 'Cualquier servicio'}${e.tipo_nombre ? ` · ${e.tipo_nombre}` : ''} · Registrado por ${e.creado_por_nombre} el ${fecha(e.created_at)}${e.problema ? html` · Origen: <a href="#/problemas/${e.problema.id}">${e.problema.folio}</a> (investigó ${e.problema.investigador_nombre || '—'})` : ''}</p></section>
       <div class="cols-2">
-        <section class="tarjeta"><h2>Técnicos con experiencia</h2><p class="peq">Quienes ya resolvieron este error: se sugieren al asignar incidencias que coinciden.</p>
+        <section class="tarjeta"><h2>Técnicos con experiencia</h2><p class="peq">Quienes ya resolvieron este error, del menor al mayor tiempo de atención: al asignar incidencias que coinciden se sugiere al más rápido.</p>
           ${tabla([
             { t: 'Técnico', f: (t) => html`${t.nombre}${t.investigo ? html`<span class="sub">Investigó la causa raíz</span>` : ''}` },
             { t: 'Resueltas', clase: 'num', f: (t) => t.resueltas },
+            { t: 'Tiempo prom.', clase: 'num', f: (t) => html`${duracion(t.tiempo_promedio_min)}${t.mas_rapido ? html`<span class="sub">Más rápido</span>` : ''}` },
+            { t: 'Mejor', clase: 'num', f: (t) => duracion(t.tiempo_mejor_min) },
             { t: 'Calificación', f: (t) => (t.calificacion ? html`${estrellas(Math.round(t.calificacion))} <span class="peq">${num(t.calificacion)}</span>` : '—') },
             { t: 'Disponible', f: (t) => (t.disponible ? 'Sí' : 'No') },
           ], e.tecnicos, { vacioTexto: 'Nadie lo ha resuelto todavía.', clase: 'compacta' })}</section>

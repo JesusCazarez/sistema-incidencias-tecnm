@@ -1,7 +1,7 @@
 import { all, get, run, tx, siguiente } from '../db.js';
 import { now } from '../clock.js';
 import { badRequest, conflict, forbidden, notFound } from '../http/errors.js';
-import { uuid, esPrivilegiado, notificar, idsPorRol, auditar } from './comun.js';
+import { uuid, esPrivilegiado, notificar, idsPorRol, auditar, duracionTexto } from './comun.js';
 import { obtenerEquipo, logEquipo } from './equipos.js';
 import { sugerirTecnico, fijarUltimoOrden } from './rotacion.js';
 import { buscarCoincidencias, tecnicosConExperiencia } from './conocimiento.js';
@@ -251,9 +251,10 @@ export function asignar(actor, id, d) {
       metodo = 'rotacion';
     } else if (exp) {
       // Técnico que ya resolvió la misma incidencia (mismo error conocido o mismo servicio y tipo de equipo).
+      const tiempo = exp.tiempo_promedio_min !== null ? ` en ${duracionTexto(exp.tiempo_promedio_min)} en promedio${exp.mas_rapido ? ' (el más rápido)' : ''}` : '';
       const base = inc.error_conocido_clave
-        ? `${exp.investigo ? 'investigó la causa raíz y ' : ''}resolvió ${exp.resueltas} incidencia(s) del error conocido ${inc.error_conocido_clave}`
-        : `resolvió ${exp.resueltas} incidencia(s) del mismo servicio en este tipo de equipo`;
+        ? `${exp.investigo ? 'investigó la causa raíz y ' : ''}resolvió ${exp.resueltas} incidencia(s) del error conocido ${inc.error_conocido_clave}${tiempo}`
+        : `resolvió ${exp.resueltas} incidencia(s) del mismo servicio en este tipo de equipo${tiempo}`;
       motivo = motivo ? `${base}. ${motivo}` : base;
       metodo = 'experiencia';
     } else {

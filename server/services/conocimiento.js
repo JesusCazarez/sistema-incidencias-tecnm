@@ -76,40 +76,64 @@ export function buscarCoincidencias(inc, limite = 5) {
 }
 
 /**
- * Técnicos que ya resolvieron "la misma incidencia":
+ * Tiempo de atención de una incidencia resuelta, en minutos: desde que el técnico la inicia
+ * hasta que la termina (si no se registró el inicio, desde la asignación). Es el mismo criterio
+ * que usa la detección de problemas por retraso.
+ */
+const MINUTOS_ATENCION = `(julianday(i.fecha_terminada) - julianday(COALESCE(i.fecha_inicio, i.fecha_asignacion))) * 1440`;
+const AGREGADOS = `i.tecnico_id AS usuario_id, COUNT(*) AS resueltas, ROUND(AVG(i.calificacion), 1) AS calificacion, MAX(i.fecha_terminada) AS ultima,
+         ROUND(AVG(${MINUTOS_ATENCION})) AS tiempo_promedio_min, ROUND(MIN(${MINUTOS_ATENCION})) AS tiempo_mejor_min,
+         SUM(i.veces_reabierta) AS reabiertas`;
+
+/**
+ * Técnicos que ya resolvieron "la misma incidencia", ordenados de quien la resuelve en MENOR TIEMPO
+ * (promedio de atención) a quien tarda más:
  *  1) si la incidencia está vinculada a un error conocido: quienes resolvieron incidencias de ese error
  *     (y quien investigó su causa raíz);
  *  2) si no: quienes resolvieron el mismo servicio en el mismo tipo de equipo.
+ * Empates: más resueltas, mejor calificación y menor carga actual. Quien solo investigó (sin tiempos)
+ * queda al final. El primero con tiempo se marca como `mas_rapido`.
  */
 export function tecnicosConExperiencia(inc) {
   const tipoId = get('SELECT tipo_id FROM equipos WHERE id = ?', inc.equipo_id)?.tipo_id;
   const porError = Boolean(inc.error_conocido_id);
   const filas = porError
     ? all(
-        `SELECT i.tecnico_id AS usuario_id, COUNT(*) AS resueltas, ROUND(AVG(i.calificacion), 1) AS calificacion, MAX(i.fecha_terminada) AS ultima
+        `SELECT ${AGREGADOS}
          FROM incidencias i WHERE i.error_conocido_id = ? AND i.id <> ? AND i.tecnico_id IS NOT NULL AND i.estado IN ${RESUELTAS}
+           AND i.fecha_terminada IS NOT NULL
          GROUP BY i.tecnico_id`, inc.error_conocido_id, inc.id)
     : all(
-        `SELECT i.tecnico_id AS usuario_id, COUNT(*) AS resueltas, ROUND(AVG(i.calificacion), 1) AS calificacion, MAX(i.fecha_terminada) AS ultima
+        `SELECT ${AGREGADOS}
          FROM incidencias i JOIN equipos e ON e.id = i.equipo_id
          WHERE i.servicio_id = ? AND e.tipo_id = ? AND i.id <> ? AND i.tecnico_id IS NOT NULL AND i.estado IN ${RESUELTAS}
+           AND i.fecha_terminada IS NOT NULL
          GROUP BY i.tecnico_id`, inc.servicio_id, tipoId, inc.id);
   const mapa = new Map(filas.map((f) => [f.usuario_id, { ...f, investigo: false }]));
   if (porError) {
     const inv = get('SELECT p.investigador_id FROM errores_conocidos ec JOIN problemas p ON p.id = ec.problema_id WHERE ec.id = ?', inc.error_conocido_id)?.investigador_id;
-    if (inv) mapa.set(inv, { ...(mapa.get(inv) ?? { usuario_id: inv, resueltas: 0, calificacion: null, ultima: null }), investigo: true });
+    const vacio = { usuario_id: inv, resueltas: 0, calificacion: null, ultima: null, tiempo_promedio_min: null, tiempo_mejor_min: null, reabiertas: 0 };
+    if (inv) mapa.set(inv, { ...(mapa.get(inv) ?? vacio), investigo: true });
   }
-  if (!mapa.size) return { base: porError ? 'error_conocido' : 'servicio', tecnicos: [] };
+  const estimado = get('SELECT tiempo_estimado_min FROM servicios WHERE id = ?', inc.servicio_id)?.tiempo_estimado_min ?? null;
+  const base = porError ? 'error_conocido' : 'servicio';
+  if (!mapa.size) return { base, tiempo_estimado_min: estimado, tecnicos: [] };
   const ids = [...mapa.keys()];
   const datos = all(
     `SELECT t.usuario_id, u.nombre, t.disponible, t.activo, t.orden_rotacion,
        (SELECT COUNT(*) FROM incidencias x WHERE x.tecnico_id = t.usuario_id AND x.estado IN ('Asignada','En proceso')) AS carga
      FROM tecnicos t JOIN usuarios u ON u.id = t.usuario_id
      WHERE u.rol = 'tecnico' AND u.activo = 1 AND t.activo = 1 AND t.usuario_id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  const sinTiempo = Number.POSITIVE_INFINITY;
   const tecnicos = datos
-    .map((d) => ({ ...mapa.get(d.usuario_id), ...d, disponible: Boolean(d.disponible) }))
-    .sort((a, b) => b.resueltas + (b.investigo ? 2 : 0) - (a.resueltas + (a.investigo ? 2 : 0)) || (b.calificacion ?? 0) - (a.calificacion ?? 0) || a.carga - b.carga);
-  return { base: porError ? 'error_conocido' : 'servicio', tecnicos };
+    .map((d) => ({ ...mapa.get(d.usuario_id), ...d, disponible: Boolean(d.disponible), mas_rapido: false }))
+    .sort((a, b) =>
+      (a.tiempo_promedio_min ?? sinTiempo) - (b.tiempo_promedio_min ?? sinTiempo) ||
+      b.resueltas - a.resueltas || (b.calificacion ?? 0) - (a.calificacion ?? 0) || a.carga - b.carga);
+  // El más rápido entre los que hoy pueden recibir trabajo (si el más rápido no está disponible, se sugiere el siguiente).
+  const rapido = tecnicos.find((t) => t.disponible && t.tiempo_promedio_min !== null);
+  if (rapido) rapido.mas_rapido = true;
+  return { base, tiempo_estimado_min: estimado, tecnicos };
 }
 
 // ------------------------------------ Consultas ------------------------------------
