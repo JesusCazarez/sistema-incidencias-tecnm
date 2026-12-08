@@ -285,3 +285,13 @@ export function barrasV(items, { etiqueta = 'etiqueta', valor = 'valor' } = {}) 
   if (!items.length) return vacio('Sin datos todavía');
   return html`<ul class="barras-v">${items.map((i) => html`<li><span class="b-val">${i[valor]}</span><span class="b-col" style="height:${Math.max(3, (i[valor] / tope) * 100)}%"></span><span class="b-etq">${i[etiqueta]}</span></li>`)}</ul>`;
 }
+
+/** Minutos → texto legible: "45 min", "2 h 10 min", "1 d 3 h". */
+export function duracion(min) {
+  if (min === null || min === undefined) return '—';
+  const m = Math.max(0, Math.round(Number(min)));
+  if (m < 60) return `${m} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  const h = Math.round(m / 60);
+  return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ''}`;
+}

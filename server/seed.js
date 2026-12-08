@@ -197,6 +197,7 @@ export function cargarDemo() {
     const resp = (k) => (eq[k].responsable_id ? get('SELECT id, nombre, rol, departamento_id FROM usuarios WHERE id = ?', eq[k].responsable_id) : null);
     const jefe = U('jefe');
     let n = 0;
+    const RITMO = { laura: 1.25, sofia: 1.75, miguel: 2.5, daniel: 3 }; // horas promedio de atención
     const flujo = ({ dias, quien, equipo: k, servicio, texto, hasta = 'calificada', tecnico = null, calif = 5, comentario = '', usa = [], reabre = false, diag = 'Se identificó la falla y se confirmó con pruebas.', sol = 'Se corrigió la falla y se verificó el funcionamiento.' }) => {
       n++;
       irA(dias, 8 + (n % 5));
@@ -222,7 +223,8 @@ export function cargarDemo() {
       salto(20);
       inc.iniciar(tec, id);
       if (hasta === 'proceso') { inc.guardarAvance(tec, id, { diagnostico: diag, solucion: '' }); return id; }
-      salto(2);
+      // Tiempo de atención distinto por técnico (para que la sugerencia "el más rápido" tenga datos reales que comparar).
+      salto((RITMO[Object.keys(usr).find((k) => usr[k] === tec.id)] ?? 2) + (n % 3) * 0.25);
       for (const [rk, cant] of usa) inc.usarRefaccion(tec, id, { refaccion_id: ref[rk], cantidad: cant });
       inc.terminar(tec, id, { diagnostico: diag, solucion: sol });
       const quienLibera = r || solicitante;

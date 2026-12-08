@@ -395,6 +395,12 @@ details[open] > summary { margin-bottom: 10px; }
 .exp-op span { font-size: .8rem; color: var(--texto-2); }
 .exp-op:hover { border-color: var(--ok); }
 .exp-op[aria-pressed=true] { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); background: var(--ok-f); }
+.exp-op b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.exp-rapido { border-color: color-mix(in srgb, var(--ok) 60%, var(--borde-f)); }
+.exp-insignia { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--ok); background: var(--ok-f); border-radius: 999px; padding: 1px 7px; }
+.exp-op .exp-tiempo { color: var(--texto); font-size: .82rem; }
+.exp-barra { display: block; height: 5px; border-radius: 3px; background: var(--borde); margin: 3px 0 2px; overflow: hidden; }
+.exp-barra i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
 
 /* ---------- Gestión de problemas ---------- */
 .flujo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }

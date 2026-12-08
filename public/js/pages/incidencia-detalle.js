@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { registrar, navegar, enlace } from '../router.js';
-import { html, estadoBadge, prioBadge, estrellas, fecha, fechaHora, hace, dinero, enlazar, formModal, confirmar, aviso, mensajeError, leerFormulario, marcarErrores, tabla, vacio, alerta, crudo, equipoBadge } from '../ui.js';
+import { html, estadoBadge, prioBadge, estrellas, fecha, fechaHora, hace, dinero, enlazar, formModal, confirmar, aviso, mensajeError, leerFormulario, marcarErrores, tabla, vacio, alerta, crudo, equipoBadge, duracion } from '../ui.js';
 import { invalidar, NOMBRE_ROL } from '../state.js';
 import { triada, abrirNuevoProblema, problemaBadge } from './problemas.js';
 
@@ -369,18 +369,31 @@ export async function abrirAsignar(d, alTerminar) {
   const expIds = new Set(exp.map((t) => t.usuario_id));
   const opciones = tecnicos.filter((t) => !reasigna || t.usuario_id !== i.tecnico_id).map((t) => {
     const x = exp.find((e) => e.usuario_id === t.usuario_id);
-    return { v: t.usuario_id, l: `${t.nombre} · turno ${t.orden_rotacion} · ${t.pendientes + t.en_proceso} en atención${t.usuario_id === sugId ? ' · sigue en la rotación' : ''}${x ? ` · experiencia: ${x.resueltas} resuelta(s)${x.investigo ? ', investigó la causa' : ''}` : ''}` };
+    return { v: t.usuario_id, l: `${t.nombre} · turno ${t.orden_rotacion} · ${t.pendientes + t.en_proceso} en atención${t.usuario_id === sugId ? ' · sigue en la rotación' : ''}${x ? ` · experiencia: ${x.resueltas} resuelta(s)${x.tiempo_promedio_min !== null ? ` en ${duracion(x.tiempo_promedio_min)} prom.` : ''}${x.mas_rapido ? ' (más rápido)' : ''}${x.investigo ? ', investigó la causa' : ''}` : ''}` };
   });
+  // Sugerencia por experiencia: quien resolvió el mismo problema en el menor tiempo promedio.
+  const rapido = exp.find((t) => t.mas_rapido) ?? null;
+  const estimado = d.experiencia?.tiempo_estimado_min ?? null;
+  const maxMin = Math.max(...exp.map((t) => t.tiempo_promedio_min ?? 0), estimado ?? 0, 1);
   const baseExp = d.experiencia?.base === 'error_conocido' ? html`ya resolvieron <strong>${i.error_conocido_clave}</strong>` : html`ya resolvieron este servicio en este tipo de equipo`;
-  const bloqueExp = exp.length ? html`<div class="experiencia"><p><strong>Técnicos que ${baseExp}</strong></p>
-      <div class="exp-lista">${exp.map((t) => html`<button type="button" class="exp-op" data-tec="${t.usuario_id}"><b>${t.nombre}</b><span>${t.resueltas} resuelta(s)${t.investigo ? ' · investigó la causa raíz' : ''}${t.calificacion ? ` · ${t.calificacion}★` : ''} · ${t.carga} en atención</span></button>`)}</div>
-      <p class="peq" style="margin:6px 0 0">Asignar a alguien con experiencia no requiere motivo.</p></div>` : '';
+  const tarjetaExp = (t) => html`<button type="button" class="exp-op${t.mas_rapido ? ' exp-rapido' : ''}" data-tec="${t.usuario_id}">
+      <b>${t.nombre}${t.mas_rapido ? html` <span class="exp-insignia">Más rápido</span>` : ''}</b>
+      ${t.tiempo_promedio_min !== null
+        ? html`<span class="exp-tiempo"><strong>${duracion(t.tiempo_promedio_min)}</strong> en promedio · mejor ${duracion(t.tiempo_mejor_min)}</span>
+            <span class="exp-barra" aria-hidden="true"><i style="width:${Math.max(4, Math.round((t.tiempo_promedio_min / maxMin) * 100))}%"></i></span>`
+        : html`<span class="exp-tiempo">Sin tiempos registrados</span>`}
+      <span>${t.resueltas} resuelta(s)${t.reabiertas ? ` · ${t.reabiertas} reabierta(s)` : ''}${t.investigo ? ' · investigó la causa raíz' : ''}${t.calificacion ? ` · ${t.calificacion}★` : ''} · ${t.carga} en atención</span></button>`;
+  const bloqueExp = exp.length ? html`<div class="experiencia"><p><strong>Técnicos que ${baseExp}</strong>, del más rápido al más lento${estimado ? html` <span class="peq">(tiempo estimado del servicio: ${duracion(estimado)})</span>` : ''}</p>
+      ${rapido ? html`<p class="peq" style="margin:0 0 8px">Se sugiere a <strong>${rapido.nombre}</strong>: lo resolvió en el menor tiempo promedio (${duracion(rapido.tiempo_promedio_min)}).</p>` : ''}
+      <div class="exp-lista">${exp.map(tarjetaExp)}</div>
+      <p class="peq" style="margin:6px 0 0">Tiempo de atención: desde que el técnico inicia hasta que termina. Asignar a alguien con experiencia no requiere motivo.</p></div>` : '';
+  const preseleccion = reasigna ? '' : (rapido?.usuario_id ?? sugId);
   const r = await formModal({
     titulo: reasigna ? `Reasignar ${i.folio}` : `Asignar ${i.folio}`,
-    antes: html`${!reasigna && !i.fecha_comparacion ? html`<div class="alerta a-aviso" style="margin-bottom:12px">Esta incidencia aún no se compara con la base de conocimiento. Hazlo antes de asignar para aprovechar soluciones ya probadas.</div>` : ''}${!reasigna ? bloqueExp : ''}${sug && !reasigna ? html`<div class="sugerencia"><strong>Siguiente en la rotación: ${sug.nombre}</strong> (turno #${sug.orden_rotacion}).${sug.aviso ? html`<br><span class="peq">${sug.aviso}</span>` : ''}<br><span class="peq">Si eliges a otra persona, deberás explicar el motivo.</span></div>` : ''}
+    antes: html`${!reasigna && !i.fecha_comparacion ? html`<div class="alerta a-aviso" style="margin-bottom:12px">Esta incidencia aún no se compara con la base de conocimiento. Hazlo antes de asignar para aprovechar soluciones ya probadas.</div>` : ''}${!reasigna ? bloqueExp : ''}${sug && !reasigna ? html`<div class="sugerencia"><strong>Siguiente en la rotación: ${sug.nombre}</strong> (turno #${sug.orden_rotacion}).${sug.aviso ? html`<br><span class="peq">${sug.aviso}</span>` : ''}<br><span class="peq">Si eliges a alguien que no está en la rotación ni tiene experiencia, deberás explicar el motivo.</span></div>` : ''}
       <p class="peq">${i.servicio_nombre} (${i.servicio_categoria}) · ${i.codigo_inventario} · ${i.ubicacion_nombre || 'sin ubicación'}</p>`,
     campos: [
-      { nombre: 'tecnico_id', etiqueta: reasigna ? 'Nuevo técnico' : 'Técnico', tipo: 'select', requerido: true, ancho: 'completo', opciones, valor: reasigna ? '' : sugId },
+      { nombre: 'tecnico_id', etiqueta: reasigna ? 'Nuevo técnico' : 'Técnico', tipo: 'select', requerido: true, ancho: 'completo', opciones, valor: preseleccion },
       { nombre: 'prioridad', etiqueta: 'Prioridad', tipo: 'select', requerido: true, opciones: ['Crítica', 'Alta', 'Media', 'Baja'].map((p) => ({ v: p, l: p })), valor: i.prioridad },
       { nombre: 'motivo', etiqueta: reasigna ? 'Motivo de la reasignación' : 'Motivo (si no sigues la rotación)', tipo: 'textarea', ancho: 'completo', requerido: reasigna },
     ],

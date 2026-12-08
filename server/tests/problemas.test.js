@@ -181,3 +181,37 @@ test('mandar a investigar desde una incidencia y dashboard con pendientes de pro
   assert.ok((await tec.get('/api/dashboard')).data.alertas.mis_investigaciones >= 1);
   for (const clave of ['prob_errores', 'prob_problemas']) assert.equal((await jefe.get(`/api/reportes/${clave}`)).status, 200, clave);
 });
+
+test('asignar: se sugiere a quien resolvió el mismo problema en el menor tiempo', async () => {
+  const jefe = await sesion('jefe.taller@culiacan.tecnm.mx');
+  const equipos = (await jefe.get('/api/equipos?limit=100')).data.datos;
+  const servicios = (await jefe.get('/api/servicios')).data;
+  const srv = servicios.find((s) => s.clave === 'SRV-PRJ-01');
+  let id;
+  for (const e of equipos.filter((x) => x.tipo_nombre === 'Proyector' || /proyector/i.test(`${x.tipo_nombre} ${x.modelo}`))) {
+    const r = await jefe.post('/api/incidencias', { equipo_id: e.id, servicio_id: srv.id, descripcion: 'El proyector se apaga solo y la imagen sale con manchas.' });
+    if (r.status === 201) { id = r.data.incidencia.id; break; }
+  }
+  assert.ok(id, 'se pudo reportar un proyector');
+  const det = (await jefe.get(`/api/incidencias/${id}`)).data;
+  const ec = det.coincidencias[0];
+  const exp = (await jefe.post(`/api/incidencias/${id}/comparar`, { error_conocido_id: ec.id })).data.experiencia;
+
+  assert.equal(exp.tiempo_estimado_min, srv.tiempo_estimado_min);
+  const conTiempo = exp.tecnicos.filter((t) => t.tiempo_promedio_min !== null);
+  assert.ok(conTiempo.length >= 1, 'hay técnicos con tiempos registrados');
+  for (const t of conTiempo) assert.ok(t.tiempo_mejor_min <= t.tiempo_promedio_min);
+  for (let k = 1; k < conTiempo.length; k++) assert.ok(conTiempo[k - 1].tiempo_promedio_min <= conTiempo[k].tiempo_promedio_min, 'ordenados del más rápido al más lento');
+  const sinTiempo = exp.tecnicos.findIndex((t) => t.tiempo_promedio_min === null);
+  if (sinTiempo >= 0) assert.ok(exp.tecnicos.slice(sinTiempo).every((t) => t.tiempo_promedio_min === null), 'quien no tiene tiempos va al final');
+
+  const rapido = exp.tecnicos.find((t) => t.mas_rapido);
+  assert.ok(rapido, 'marca al más rápido');
+  assert.equal(rapido, exp.tecnicos.find((t) => t.disponible && t.tiempo_promedio_min !== null));
+  assert.equal(exp.tecnicos.filter((t) => t.mas_rapido).length, 1);
+
+  const asig = await jefe.post(`/api/incidencias/${id}/asignar`, { tecnico_id: rapido.usuario_id });
+  assert.equal(asig.status, 200, JSON.stringify(asig.data));
+  const ultima = asig.data.asignaciones.at(-1);
+  if (ultima.metodo === 'experiencia') assert.match(ultima.motivo, /en promedio \(el más rápido\)/);
+});
